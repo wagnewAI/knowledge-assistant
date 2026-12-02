@@ -81,6 +81,17 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Document ingestion and retrieval augmented question answering.",
     "VERSION": "1.0.0",
     "COMPONENT_SPLIT_REQUEST": True,
+
+    "SECURITY": [{"basicAuth": []}],
+
+    "APPEND_COMPONENTS": {
+        "securitySchemes": {
+            "basicAuth": {
+                "type": "http",
+                "scheme": "basic",
+            }
+        }
+    },
 }
 
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
@@ -121,4 +132,8 @@ LLM_TIMEOUT = env.int("LLM_TIMEOUT", default=60)
 LLM_MAX_OUTPUT_TOKENS = env.int(
     "LLM_MAX_OUTPUT_TOKENS",
     default=1500,
+)
+GEMINI_EMBEDDING_MODEL = env(
+    "GEMINI_EMBEDDING_MODEL",
+    default="gemini-embedding-2",
 )
