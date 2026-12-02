@@ -86,3 +86,39 @@ SPECTACULAR_SETTINGS = {
 OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 OPENAI_CHAT_MODEL = env("OPENAI_CHAT_MODEL", default="gpt-4o-mini")
 OPENAI_EMBEDDING_MODEL = env("OPENAI_EMBEDDING_MODEL", default="text-embedding-3-small")
+
+# ==========================================
+# LLM PROVIDER CONFIGURATION
+# ==========================================
+
+# Default provider: openai or gemini
+LLM_DEFAULT_PROVIDER = env(
+    "LLM_DEFAULT_PROVIDER",
+    default="openai",
+)
+
+# OpenAI
+OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
+OPENAI_CHAT_MODEL = env(
+    "OPENAI_CHAT_MODEL",
+    default="gpt-4o-mini",
+)
+OPENAI_EMBEDDING_MODEL = env(
+    "OPENAI_EMBEDDING_MODEL",
+    default="text-embedding-3-small",
+)
+
+# Google Gemini
+GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
+GEMINI_MODEL = env(
+    "GEMINI_MODEL",
+    default="gemini-2.5-flash",
+)
+
+# Generation settings
+LLM_TIMEOUT = env.int("LLM_TIMEOUT", default=60)
+
+LLM_MAX_OUTPUT_TOKENS = env.int(
+    "LLM_MAX_OUTPUT_TOKENS",
+    default=1500,
+)
