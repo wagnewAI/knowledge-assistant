@@ -21,11 +21,24 @@ class Document(models.Model):
 
 
 class Chunk(models.Model):
-    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="chunks")
+    document = models.ForeignKey(
+        Document,
+        on_delete=models.CASCADE,
+        related_name="chunks",
+    )
     ordinal = models.PositiveIntegerField()
     text = models.TextField()
     embedding = models.JSONField()
+    page_number = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         ordering = ["ordinal"]
-        constraints = [models.UniqueConstraint(fields=["document", "ordinal"], name="unique_chunk_ordinal")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["document", "ordinal"],
+                name="unique_chunk_ordinal",
+            )
+        ]

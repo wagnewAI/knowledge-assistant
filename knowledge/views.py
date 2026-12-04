@@ -14,7 +14,12 @@ from rest_framework.response import Response
 
 from .models import Chunk, Document
 from .serializers import AskSerializer, DocumentSerializer
-from .services import answer_question, embed_texts, split_text
+# from .services import answer_question, embed_texts, split_text
+from .services import (
+    answer_question,
+    embed_texts,
+    split_text_with_pages,
+)
 
 
 class DocumentViewSet(viewsets.ModelViewSet):
@@ -39,27 +44,33 @@ class DocumentViewSet(viewsets.ModelViewSet):
         try:
             path = Path(document.file.path)
 
+            # Preserve page numbers for PDF documents.
             if path.suffix.lower() == ".pdf":
-                raw_text = "\n".join(
-                    page.extract_text() or ""
-                    for page in PdfReader(path).pages
-                )
+                pdf = PdfReader(path)
+
+                pages = [
+                    (page_number, page.extract_text() or "")
+                    for page_number, page in enumerate(pdf.pages, start=1)
+                ]
             else:
                 raw_text = path.read_text(
                     encoding="utf-8",
                     errors="replace",
                 )
+                pages = [(None, raw_text)]
 
-            texts = split_text(raw_text)
+            # Split text while retaining page metadata.
+            chunks = split_text_with_pages(pages)
 
-            if not texts:
+            if not chunks:
                 raise ValueError(
                     "No readable text was found in the file."
                 )
 
+            texts = [chunk["text"] for chunk in chunks]
             vectors = embed_texts(texts)
 
-            if len(vectors) != len(texts):
+            if len(vectors) != len(chunks):
                 raise ValueError(
                     "Embedding count does not match chunk count."
                 )
@@ -69,11 +80,12 @@ class DocumentViewSet(viewsets.ModelViewSet):
                     Chunk(
                         document=document,
                         ordinal=index,
-                        text=chunk_text,
+                        text=chunk["text"],
+                        page_number=chunk["page_number"],
                         embedding=vector,
                     )
-                    for index, (chunk_text, vector) in enumerate(
-                        zip(texts, vectors),
+                    for index, (chunk, vector) in enumerate(
+                        zip(chunks, vectors),
                         start=1,
                     )
                 ])
@@ -112,44 +124,47 @@ class DocumentViewSet(viewsets.ModelViewSet):
             path = Path(document.file.path)
 
             if path.suffix.lower() == ".pdf":
-                raw_text = "\n".join(
-                    page.extract_text() or ""
-                    for page in PdfReader(path).pages
-                )
+                pdf = PdfReader(path)
+
+                pages = [
+                    (page_number, page.extract_text() or "")
+                    for page_number, page in enumerate(pdf.pages, start=1)
+                ]
             else:
                 raw_text = path.read_text(
                     encoding="utf-8",
                     errors="replace",
                 )
+                pages = [(None, raw_text)]
 
-            texts = split_text(raw_text)
+            chunks = split_text_with_pages(pages)
 
-            if not texts:
+            if not chunks:
                 raise ValueError(
                     "No readable text was found in the file."
                 )
 
+            texts = [chunk["text"] for chunk in chunks]
             vectors = embed_texts(texts)
 
-            if len(vectors) != len(texts):
+            if len(vectors) != len(chunks):
                 raise ValueError(
                     "Embedding count does not match chunk count."
                 )
 
             with transaction.atomic():
-                Chunk.objects.filter(
-                    document=document
-                ).delete()
+                Chunk.objects.filter(document=document).delete()
 
                 Chunk.objects.bulk_create([
                     Chunk(
                         document=document,
                         ordinal=index,
-                        text=chunk_text,
+                        text=chunk["text"],
+                        page_number=chunk["page_number"],
                         embedding=vector,
                     )
-                    for index, (chunk_text, vector) in enumerate(
-                        zip(texts, vectors),
+                    for index, (chunk, vector) in enumerate(
+                        zip(chunks, vectors),
                         start=1,
                     )
                 ])

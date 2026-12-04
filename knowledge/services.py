@@ -26,7 +26,37 @@ def split_text(text, size=1000, overlap=150):
         start = end - overlap
     return chunks
 
+def split_text_with_pages(pages, size=1000, overlap=150):
+    """
+    Split document pages into chunks while preserving page numbers.
 
+    pages: list of (page_number, text) tuples.
+           Use None as page_number for non-PDF documents.
+    """
+    chunks = []
+
+    for page_number, text in pages:
+        words = text.split()
+
+        if not words:
+            continue
+
+        start = 0
+
+        while start < len(words):
+            end = min(start + size, len(words))
+
+            chunks.append({
+                "text": " ".join(words[start:end]),
+                "page_number": page_number,
+            })
+
+            if end == len(words):
+                break
+
+            start = end - overlap
+
+    return chunks
 # def embed_texts(texts):
 #     response = _client().embeddings.create(model=settings.OPENAI_EMBEDDING_MODEL, input=texts)
 #     return [item.embedding for item in response.data]
@@ -58,10 +88,9 @@ def retrieve(owner, question, top_k=5, document_ids=None):
 def answer_question(owner, question, top_k=5, document_ids=None):
     """
     Answer a user's question using retrieved document chunks
-    and the configured LLM provider.
+    and return page-level source references.
     """
 
-    # 1. Retrieve relevant document chunks.
     matches = retrieve(owner, question, top_k, document_ids)
 
     if not matches:
@@ -70,14 +99,24 @@ def answer_question(owner, question, top_k=5, document_ids=None):
             "sources": [],
         }
 
-    # 2. Build context from retrieved chunks.
-    context = "\n\n".join(
-        f"[Source {index}: {chunk.document.title}, chunk {chunk.ordinal}]\n"
-        f"{chunk.text}"
-        for index, (_, chunk) in enumerate(matches, start=1)
-    )
+    # Build context with document and page references.
+    context_parts = []
 
-    # 3. Prepare the prompt.
+    for index, (_, chunk) in enumerate(matches, start=1):
+        page_reference = (
+            f", page {chunk.page_number}"
+            if chunk.page_number is not None
+            else ""
+        )
+
+        context_parts.append(
+            f"[Source {index}: {chunk.document.title}, "
+            f"chunk {chunk.ordinal}{page_reference}]\n"
+            f"{chunk.text}"
+        )
+
+    context = "\n\n".join(context_parts)
+
     prompt = f"""
 Answer the user's question using only the supplied source excerpts.
 
@@ -92,9 +131,7 @@ Instructions:
 - If the excerpts do not contain the answer, say so clearly.
 - Cite supporting information using [Source N].
 - Do not invent facts or references.
-"""
-
-    # 4. Generate an answer using the configured provider.
+- Preserve page references when referring to PDF sources."""
     llm = LLMService()
 
     answer = llm.generate(
@@ -107,7 +144,6 @@ Instructions:
         ),
     )
 
-    # 5. Return the answer and its original source references.
     return {
         "answer": answer,
         "sources": [
@@ -115,10 +151,10 @@ Instructions:
                 "document_id": chunk.document_id,
                 "title": chunk.document.title,
                 "chunk": chunk.ordinal,
+                "page_number": chunk.page_number,
                 "score": round(score, 4),
                 "text": chunk.text,
             }
             for score, chunk in matches
         ],
     }
-
