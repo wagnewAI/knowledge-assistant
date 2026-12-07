@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.db import models
-
-
+from pgvector.django import HnswIndex,  VectorField
 class Document(models.Model):
     class Status(models.TextChoices):
         PROCESSING = "processing", "Processing"
@@ -28,7 +27,7 @@ class Chunk(models.Model):
     )
     ordinal = models.PositiveIntegerField()
     text = models.TextField()
-    embedding = models.JSONField()
+    embedding = VectorField(dimensions=768)
     page_number = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -41,4 +40,13 @@ class Chunk(models.Model):
                 fields=["document", "ordinal"],
                 name="unique_chunk_ordinal",
             )
+        ]
+        indexes = [
+            HnswIndex(
+                name="chunk_embedding_hnsw",
+                fields=["embedding"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+            ),
         ]

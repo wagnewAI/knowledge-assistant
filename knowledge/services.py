@@ -1,30 +1,53 @@
-import math
-
-# from django.conf import settings
-# from openai import OpenAI
 
 from .models import Chunk
 from .llm.service import LLMService
 from .llm.embeddings import GeminiEmbeddingProvider
+from .reranking import Reranker
+from pgvector.django import CosineDistance
+from django.contrib.postgres.search import (
+    SearchQuery,
+    SearchRank,
+    SearchVector,
+)
 
-# def _client():
-#     if not settings.OPENAI_API_KEY:
-#         raise RuntimeError("OPENAI_API_KEY is not configured.")
-#     return OpenAI(api_key=settings.OPENAI_API_KEY)
+_reranker = None
+
+
+def get_reranker():
+    """
+    Load the cross-encoder once per Django process.
+    """
+    global _reranker
+
+    if _reranker is None:
+        _reranker = Reranker()
+
+    return _reranker
 
 
 def split_text(text, size=1000, overlap=150):
+    """
+    Split text into word-based chunks with overlap.
+    """
     words = text.split()
+
     if not words:
         return []
-    chunks, start = [], 0
+
+    chunks = []
+    start = 0
+
     while start < len(words):
         end = min(start + size, len(words))
         chunks.append(" ".join(words[start:end]))
+
         if end == len(words):
             break
+
         start = end - overlap
+
     return chunks
+
 
 def split_text_with_pages(pages, size=1000, overlap=150):
     """
@@ -57,15 +80,26 @@ def split_text_with_pages(pages, size=1000, overlap=150):
             start = end - overlap
 
     return chunks
-# def embed_texts(texts):
-#     response = _client().embeddings.create(model=settings.OPENAI_EMBEDDING_MODEL, input=texts)
-#     return [item.embedding for item in response.data]
+
+
 def embed_texts(texts):
+    """
+    Generate embeddings using the Gemini embedding provider.
+    """
     provider = GeminiEmbeddingProvider()
     return provider.embed_texts(texts)
 
 
-def retrieve(owner, question, top_k=5, document_ids=None):
+def retrieve_keyword(
+    owner,
+    question,
+    top_k=10,
+    document_ids=None,
+):
+    """
+    Retrieve relevant chunks using PostgreSQL full-text search.
+    """
+
     queryset = Chunk.objects.filter(
         document__owner=owner,
         document__status="ready",
@@ -76,73 +110,267 @@ def retrieve(owner, question, top_k=5, document_ids=None):
             document_id__in=document_ids
         )
 
-    rows = list(queryset.select_related("document"))
+    search_vector = SearchVector(
+        "text",
+        config="english",
+    )
 
-    if not rows:
+    search_query = SearchQuery(
+        question,
+        config="english",
+    )
+
+    matches = (
+        queryset
+        .select_related("document")
+        .annotate(
+            search_rank=SearchRank(
+                search_vector,
+                search_query,
+            )
+        )
+        .filter(search_rank__gt=0)
+        .order_by("-search_rank")[:top_k]
+    )
+
+    return [
+        (float(chunk.search_rank), chunk)
+        for chunk in matches
+    ]
+
+
+def reciprocal_rank_fusion(
+    vector_results,
+    keyword_results,
+    top_k=10,
+    rrf_k=60,
+):
+    """
+    Combine vector and keyword search results using
+    Reciprocal Rank Fusion (RRF).
+    """
+
+    fused_scores = {}
+    chunks = {}
+
+    result_lists = [
+        vector_results,
+        keyword_results,
+    ]
+
+    for results in result_lists:
+        for rank, (score, chunk) in enumerate(
+            results,
+            start=1,
+        ):
+            chunk_id = chunk.pk
+
+            fused_scores[chunk_id] = (
+                fused_scores.get(chunk_id, 0)
+                + 1 / (rrf_k + rank)
+            )
+
+            chunks[chunk_id] = chunk
+
+    ranked_results = [
+        (score, chunks[chunk_id])
+        for chunk_id, score in fused_scores.items()
+    ]
+
+    ranked_results.sort(
+        key=lambda item: item[0],
+        reverse=True,
+    )
+
+    return ranked_results[:top_k]
+
+
+def retrieve(
+    owner,
+    question,
+    top_k=5,
+    document_ids=None,
+    similarity_threshold=None,
+    use_reranker=False,
+):
+    """
+    Retrieve relevant chunks using hybrid vector and
+    keyword search.
+
+    Results are combined using Reciprocal Rank Fusion.
+    Optionally apply cross-encoder reranking.
+    """
+
+    queryset = Chunk.objects.filter(
+        document__owner=owner,
+        document__status="ready",
+    )
+
+    if document_ids is not None:
+        queryset = queryset.filter(
+            document_id__in=document_ids
+        )
+
+    if not queryset.exists():
         return []
 
     query_vector = embed_texts([question])[0]
 
-    q_norm = math.sqrt(
-        sum(value * value for value in query_vector)
-    )
-
-    if q_norm == 0:
-        return []
-
-    scored = []
-
-    for chunk in rows:
-        vector = chunk.embedding
-
-        if len(query_vector) != len(vector):
-            raise ValueError(
-                "Embedding dimensions do not match. "
-                "Reindex documents using the current embedding model."
-            )
-
-        v_norm = math.sqrt(
-            sum(value * value for value in vector)
+    if len(query_vector) != 768:
+        raise ValueError(
+            "Query embedding dimensions do not match. "
+            "Expected 768 dimensions."
         )
 
-        if v_norm == 0:
-            score = 0
-        else:
-            dot = sum(
-                a * b
-                for a, b in zip(query_vector, vector)
+    # Retrieve a larger candidate pool for hybrid search.
+    candidate_k = max(top_k * 2, 10)
+
+    # 1. Vector search
+    vector_matches = (
+        queryset
+        .select_related("document")
+        .annotate(
+            distance=CosineDistance(
+                "embedding",
+                query_vector,
             )
-            score = dot / (q_norm * v_norm)
+        )
+        .order_by("distance")[:candidate_k]
+    )
 
-        scored.append((score, chunk))
+    vector_results = [
+        (1.0 - chunk.distance, chunk)
+        for chunk in vector_matches
+    ]
 
-    return sorted(
-        scored,
-        key=lambda item: item[0],
-        reverse=True,
-    )[:top_k]
+    # Apply cosine similarity threshold to vector results.
+    if similarity_threshold is not None:
+        vector_results = [
+            (score, chunk)
+            for score, chunk in vector_results
+            if score >= similarity_threshold
+        ]
+
+    # 2. PostgreSQL keyword search
+    keyword_results = retrieve_keyword(
+        owner=owner,
+        question=question,
+        top_k=candidate_k,
+        document_ids=document_ids,
+    )
+
+    # 3. Combine both rankings using RRF.
+    results = reciprocal_rank_fusion(
+        vector_results=vector_results,
+        keyword_results=keyword_results,
+        top_k=candidate_k,
+    )
+
+    if not results:
+        return []
+
+    # 4. Optional cross-encoder reranking.
+    if use_reranker:
+        reranked = get_reranker().rerank(
+            question=question,
+            candidates=results,
+            top_k=top_k,
+        )
+
+        # Preserve the original RRF scores.
+        original_scores = {
+            chunk.pk: score
+            for score, chunk in results
+        }
+
+        results = [
+            (original_scores[chunk.pk], chunk)
+            for rerank_score, chunk in reranked
+        ]
+
+    return results[:top_k]
 
 
-
-
-def answer_question(owner, question, top_k=5, document_ids=None):
+def answer_question(
+    owner,
+    question,
+    top_k=5,
+    document_ids=None,
+    similarity_threshold=0.60,
+    use_reranker=True,
+):
     """
-    Answer a user's question using retrieved document chunks
-    and return page-level source references.
+    Answer a user's question using retrieved document chunks.
+
+    First assess whether the retrieved evidence is sufficient.
+    Generate an answer only when sufficient evidence exists.
     """
 
-    matches = retrieve(owner, question, top_k, document_ids)
+    from .answerability import assess_evidence
+
+    # 1. Retrieve relevant document chunks.
+    matches = retrieve(
+        owner=owner,
+        question=question,
+        top_k=top_k,
+        document_ids=document_ids,
+        similarity_threshold=similarity_threshold,
+        use_reranker=use_reranker,
+    )
 
     if not matches:
         return {
-            "answer": "I couldn't find any indexed documents to answer from.",
+            "answer": (
+                "I couldn't find any indexed documents "
+                "to answer from."
+            ),
             "sources": [],
         }
 
-    # Build context with document and page references.
+    # 2. Assess evidence sufficiency.
+    assessment = assess_evidence(
+        question=question,
+        matches=matches,
+    )
+
+    # Temporary debugging output.
+    print(
+        "EVIDENCE ASSESSMENT:",
+        assessment.model_dump(),
+    )
+
+    # 3. Prepare source references.
+    sources = [
+        {
+            "document_id": chunk.document_id,
+            "title": chunk.document.title,
+            "chunk": chunk.ordinal,
+            "page_number": chunk.page_number,
+            "score": round(score, 4),
+            "text": chunk.text,
+        }
+        for score, chunk in matches
+    ]
+
+    # 4. Abstain if evidence is insufficient.
+    if not assessment.is_sufficient:
+        return {
+            "answer": (
+                "I couldn't find sufficient evidence in your "
+                "uploaded documents to answer this question. "
+                "Please provide a document containing the "
+                "requested information."
+            ),
+            "sources": sources,
+        }
+
+    # 5. Build context with document and page references.
     context_parts = []
 
-    for index, (_, chunk) in enumerate(matches, start=1):
+    for index, (_, chunk) in enumerate(
+        matches,
+        start=1,
+    ):
         page_reference = (
             f", page {chunk.page_number}"
             if chunk.page_number is not None
@@ -157,6 +385,7 @@ def answer_question(owner, question, top_k=5, document_ids=None):
 
     context = "\n\n".join(context_parts)
 
+    # 6. Generate an answer using retrieved evidence.
     prompt = f"""
 Answer the user's question using only the supplied source excerpts.
 
@@ -171,7 +400,9 @@ Instructions:
 - If the excerpts do not contain the answer, say so clearly.
 - Cite supporting information using [Source N].
 - Do not invent facts or references.
-- Preserve page references when referring to PDF sources."""
+- Preserve page references when referring to PDF sources.
+"""
+
     llm = LLMService()
 
     answer = llm.generate(
@@ -186,15 +417,5 @@ Instructions:
 
     return {
         "answer": answer,
-        "sources": [
-            {
-                "document_id": chunk.document_id,
-                "title": chunk.document.title,
-                "chunk": chunk.ordinal,
-                "page_number": chunk.page_number,
-                "score": round(score, 4),
-                "text": chunk.text,
-            }
-            for score, chunk in matches
-        ],
+        "sources": sources,
     }
