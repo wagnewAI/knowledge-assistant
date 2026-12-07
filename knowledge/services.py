@@ -66,22 +66,62 @@ def embed_texts(texts):
 
 
 def retrieve(owner, question, top_k=5, document_ids=None):
-    queryset = Chunk.objects.filter(document__owner=owner, document__status="ready")
+    queryset = Chunk.objects.filter(
+        document__owner=owner,
+        document__status="ready",
+    )
+
     if document_ids is not None:
-        queryset = queryset.filter(document_id__in=document_ids)
+        queryset = queryset.filter(
+            document_id__in=document_ids
+        )
+
     rows = list(queryset.select_related("document"))
+
     if not rows:
         return []
+
     query_vector = embed_texts([question])[0]
+
+    q_norm = math.sqrt(
+        sum(value * value for value in query_vector)
+    )
+
+    if q_norm == 0:
+        return []
+
     scored = []
+
     for chunk in rows:
         vector = chunk.embedding
-        dot = sum(a * b for a, b in zip(query_vector, vector))
-        q_norm = math.sqrt(sum(a * a for a in query_vector))
-        v_norm = math.sqrt(sum(b * b for b in vector))
-        score = dot / (q_norm * v_norm) if q_norm and v_norm else 0
+
+        if len(query_vector) != len(vector):
+            raise ValueError(
+                "Embedding dimensions do not match. "
+                "Reindex documents using the current embedding model."
+            )
+
+        v_norm = math.sqrt(
+            sum(value * value for value in vector)
+        )
+
+        if v_norm == 0:
+            score = 0
+        else:
+            dot = sum(
+                a * b
+                for a, b in zip(query_vector, vector)
+            )
+            score = dot / (q_norm * v_norm)
+
         scored.append((score, chunk))
-    return sorted(scored, key=lambda item: item[0], reverse=True)[:top_k]
+
+    return sorted(
+        scored,
+        key=lambda item: item[0],
+        reverse=True,
+    )[:top_k]
+
 
 
 

@@ -17,3 +17,7 @@ frontend/.vercel/
 frontend/build/
 frontend/next-env.d.ts
 frontend/*.tsbuildinfo
+# Local database migration backup
+sqlite_backup.json
+# Local test document
+test_research.txt
