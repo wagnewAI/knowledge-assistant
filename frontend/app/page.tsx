@@ -2,6 +2,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  BrainCircuit,
+  LayoutDashboard,
+  Files,
+  Sparkles,
+  Settings,
+  LogOut,
+  UserRound,
+  FileText,
+  CheckCircle2,
+  Clock3,
+  AlertCircle,
+  FileUp,
+  LoaderCircle,
+} from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { apiRequest } from "../lib/api";
@@ -17,6 +32,13 @@ interface Document {
 
 interface AskResult {
   answer?: string;
+
+  evidence_status?: "sufficient" | "partial" | "insufficient";
+
+  supported_points?: string[];
+
+  missing_information?: string[];
+
   sources?: Array<{
     document_id?: number;
     title?: string;
@@ -25,6 +47,7 @@ interface AskResult {
     score?: number;
     text?: string;
   }>;
+
   [key: string]: unknown;
 }
 
@@ -246,58 +269,103 @@ export default function Home() {
     <main className="min-h-screen bg-slate-950 text-white">
       <div className="flex min-h-screen">
 
-        {/* Sidebar */}
-        <aside className="hidden w-64 shrink-0 border-r border-slate-800 bg-slate-900 p-6 md:block">
-          <h1 className="text-2xl font-bold text-blue-400">
-            ResearchAI
-          </h1>
 
-          <p className="mt-2 text-xs text-slate-500">
-            RESEARCH WORKSPACE
-          </p>
-
-          <nav className="mt-10 space-y-3">
-            <a
-              href="#overview"
-              className="block rounded-lg bg-blue-600/20 p-3 text-blue-400"
-            >
-              <span>▦</span> Dashboard
-            </a>
-
-            <a
-              href="#documents"
-              className="block rounded-lg p-3 text-slate-300 hover:bg-slate-800"
-            >
-              <span>▤</span> Documents
-            </a>
-
-            <a
-              href="#research"
-              className="block rounded-lg p-3 text-slate-300 hover:bg-slate-800"
-            >
-              <span>✧</span> AI Research
-            </a>
-          </nav>
-
-          <div className="mt-16 rounded-xl border border-slate-800 p-4">
-            <p className="text-xs text-slate-500">SIGNED IN AS</p>
-
-            <p className="mt-2 truncate font-medium">{username}</p>
-
-            <button
-              onClick={() => {
-                setAuthenticated(false);
-                setPassword("");
-                setDocuments([]);
-                setAnswer(null);
-                setSelectedDocumentIds([]);
-              }}
-              className="mt-4 text-sm text-red-400 hover:text-red-300"
-            >
-              Sign out
-            </button>
+    {/* Sidebar */}
+    <aside className="hidden w-64 shrink-0 border-r border-slate-800 bg-slate-900 md:flex md:flex-col">
+      {/* Branding */}
+      <div className="border-b border-slate-800 p-6">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-blue-600/20 p-2">
+            <BrainCircuit className="h-7 w-7 text-blue-400" />
           </div>
-        </aside>
+
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-white">
+              ResearchAI
+            </h1>
+            <p className="text-xs text-slate-500">Knowledge Intelligence</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <div className="flex-1 p-5">
+        <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Workspace
+        </p>
+
+        <nav className="space-y-2">
+          <a
+            href="#overview"
+            className="flex items-center gap-3 rounded-lg bg-blue-600/15 px-3 py-3 text-sm font-medium text-blue-400"
+          >
+            <LayoutDashboard size={19} />
+            Dashboard
+          </a>
+
+          <a
+            href="#documents"
+            className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          >
+            <Files size={19} />
+            Documents
+          </a>
+
+          <a
+            href="#research"
+            className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          >
+            <Sparkles size={19} />
+            AI Research
+          </a>
+        </nav>
+
+        <div className="my-6 border-t border-slate-800" />
+
+        <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Preferences
+        </p>
+
+        <button
+          type="button"
+          disabled
+          className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500"
+          title="Settings coming soon"
+        >
+          <Settings size={19} />
+          Settings
+        </button>
+      </div>
+
+      {/* User profile */}
+      <div className="border-t border-slate-800 p-5">
+        <div className="flex items-center gap-3 rounded-xl bg-slate-800/70 p-3">
+          <div className="rounded-full bg-slate-700 p-2">
+            <UserRound size={20} className="text-slate-300" />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-white">{username}</p>
+            <p className="text-xs text-slate-500">Signed in</p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => {
+            setAuthenticated(false);
+            setPassword("");
+            setDocuments([]);
+            setAnswer(null);
+            setSelectedDocumentIds([]);
+          }}
+          className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
+        >
+          <LogOut size={18} />
+          Sign out
+        </button>
+      </div>
+    </aside>
+
 
         {/* Main content */}
         <section className="min-w-0 flex-1 p-5 md:p-10">
@@ -341,65 +409,133 @@ export default function Home() {
             </div>
           )}
 
+
           {/* Statistics */}
           <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: "Total documents", value: documents.length, icon: "▤" },
-              { label: "Ready documents", value: readyCount, icon: "✓" },
-              { label: "Processing", value: processingCount, icon: "◷" },
-              { label: "Failed", value: failedCount, icon: "!" },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl border border-slate-800 bg-slate-900 p-5"
-              >
-                <p className="text-sm text-slate-400">{item.label}</p>
+              {
+                label: "Total documents",
+                value: documents.length,
+                icon: FileText,
+                color: "text-blue-400",
+                background: "bg-blue-500/10",
+              },
+              {
+                label: "Ready documents",
+                value: readyCount,
+                icon: CheckCircle2,
+                color: "text-emerald-400",
+                background: "bg-emerald-500/10",
+              },
+              {
+                label: "Processing",
+                value: processingCount,
+                icon: Clock3,
+                color: "text-amber-400",
+                background: "bg-amber-500/10",
+              },
+              {
+                label: "Failed",
+                value: failedCount,
+                icon: AlertCircle,
+                color: "text-red-400",
+                background: "bg-red-500/10",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
 
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="text-3xl font-bold">{item.value}</span>
-                  <span className="text-2xl text-blue-400">{item.icon}</span>
+              return (
+                <div
+                  key={item.label}
+                  className="rounded-xl border border-slate-800 bg-slate-900 p-5 transition hover:border-slate-700"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium text-slate-400">
+                      {item.label}
+                    </p>
+
+                    <div className={`rounded-lg p-2 ${item.background}`}>
+                      <Icon size={21} className={item.color} />
+                    </div>
+                  </div>
+
+                  <p className="mt-4 text-3xl font-bold tracking-tight text-white">
+                    {item.value}
+                  </p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
+
+
 
           {/* Document upload */}
           <div
             id="documents"
             className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-6"
           >
-            <div className="mb-5">
-              <h3 className="text-xl font-semibold">Upload documents</h3>
+            <div className="mb-6 flex items-center gap-3">
+              <div className="rounded-xl bg-blue-500/10 p-3">
+                <FileUp size={24} className="text-blue-400" />
+              </div>
 
-              <p className="mt-1 text-sm text-slate-400">
-                Add research documents to your AI knowledge base.
-              </p>
+              <div>
+                <h3 className="text-xl font-semibold text-white">
+                  Upload documents
+                </h3>
+                <p className="mt-1 text-sm text-slate-400">
+                  Add research documents to your AI knowledge base.
+                </p>
+              </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <input
-                className="rounded-lg border border-slate-700 bg-slate-800 p-3 text-white"
-                placeholder="Document title"
-                value={documentTitle}
-                onChange={(e) => setDocumentTitle(e.target.value)}
-              />
+            <div className="grid gap-5 md:grid-cols-2">
+              {/* Document title */}
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-300">
+                  Document title
+                </label>
 
-              <input
-                className="rounded-lg border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300"
-                type="file"
-                accept=".pdf,.txt,.md"
-                onChange={(e) =>
-                  setSelectedFile(e.target.files?.[0] || null)
-                }
-              />
+                <input
+                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  placeholder="Enter document title"
+                  value={documentTitle}
+                  onChange={(e) => setDocumentTitle(e.target.value)}
+                />
+              </div>
+
+              {/* File selection */}
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-300">
+                  Select document
+                </label>
+
+                <input
+                  className="w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-800 p-2.5 text-sm text-slate-300 file:mr-4 file:cursor-pointer file:rounded-md file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:font-medium file:text-white hover:file:bg-blue-500"
+                  type="file"
+                  accept=".pdf,.txt,.md"
+                  onChange={(e) =>
+                    setSelectedFile(e.target.files?.[0] || null)
+                  }
+                />
+              </div>
             </div>
 
+            {/* Selected file information */}
             {selectedFile && (
-              <p className="mt-3 text-sm text-slate-400">
-                Selected: {selectedFile.name}
-              </p>
+              <div className="mt-4 flex items-center gap-3 rounded-lg border border-blue-500/20 bg-blue-500/5 p-3">
+                <FileUp size={20} className="shrink-0 text-blue-400" />
+
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-400">Selected file</p>
+                  <p className="truncate text-sm font-medium text-white">
+                    {selectedFile.name}
+                  </p>
+                </div>
+              </div>
             )}
 
+            {/* Upload button */}
             <button
               onClick={uploadDocument}
               disabled={
@@ -407,184 +543,383 @@ export default function Home() {
                 !selectedFile ||
                 !documentTitle.trim()
               }
-              className="mt-5 rounded-lg bg-blue-600 px-6 py-3 font-medium hover:bg-blue-500 disabled:opacity-50"
+              className="mt-6 flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {uploading ? "Uploading and processing..." : "+ Upload document"}
+              {uploading ? (
+                <>
+                  <LoaderCircle size={18} className="animate-spin" />
+                  Uploading and processing...
+                </>
+              ) : (
+                <>
+                  <FileUp size={18} />
+                  Upload document
+                </>
+              )}
             </button>
 
-            <p className="mt-3 text-xs text-slate-500">
-              Supported formats: PDF, TXT, MD. Maximum size: 10 MB.
+            <p className="mt-4 text-xs text-slate-500">
+              Supported formats: PDF, TXT, MD. Maximum file size: 10 MB.
             </p>
           </div>
 
+
+
           {/* Recent documents */}
           <div className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-6">
-            <div className="mb-5 flex items-center justify-between">
-              <h3 className="text-xl font-semibold">Your documents</h3>
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h3 className="text-xl font-semibold text-white">
+                  Your documents
+                </h3>
+                <p className="mt-1 text-sm text-slate-400">
+                  Manage your uploaded research documents.
+                </p>
+              </div>
 
-              <span className="text-sm text-slate-400">
+              <span className="rounded-full bg-slate-800 px-3 py-1 text-sm text-slate-300">
                 {documents.length} total
               </span>
             </div>
 
             {documents.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-700 p-10 text-center">
-                <p className="text-slate-300">No documents yet</p>
+              <div className="rounded-xl border border-dashed border-slate-700 bg-slate-800/30 p-10 text-center">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-slate-800">
+                  <FileText size={26} className="text-slate-400" />
+                </div>
 
-                <p className="mt-2 text-sm text-slate-500">
-                  Upload your first research document to get started.
+                <p className="font-medium text-white">No documents yet</p>
+
+                <p className="mt-2 text-sm text-slate-400">
+                  Upload your first research document to build your knowledge base.
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
-                {documents.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-800 p-4"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{doc.title}</p>
+                {documents.map((doc) => {
+                  const statusConfig = {
+                    ready: {
+                      label: "Ready",
+                      icon: CheckCircle2,
+                      style: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+                    },
+                    processing: {
+                      label: "Processing",
+                      icon: Clock3,
+                      style: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+                    },
+                    failed: {
+                      label: "Failed",
+                      icon: AlertCircle,
+                      style: "bg-red-500/10 text-red-400 border-red-500/20",
+                    },
+                  };
 
-                      <p className="mt-1 text-xs text-slate-500">
-                        Document #{doc.id} ·{" "}
-                        {new Date(doc.created_at).toLocaleDateString()}
-                      </p>
+                  const status = statusConfig[doc.status];
+                  const StatusIcon = status.icon;
 
-                      {doc.error_message && (
-                        <p className="mt-1 text-xs text-red-400">
-                          {doc.error_message}
-                        </p>
-                      )}
-                    </div>
-
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        doc.status === "ready"
-                          ? "bg-green-900/50 text-green-400"
-                          : doc.status === "failed"
-                          ? "bg-red-900/50 text-red-400"
-                          : "bg-yellow-900/50 text-yellow-400"
-                      }`}
+                  return (
+                    <div
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-800/30 p-4 transition hover:border-slate-700 hover:bg-slate-800/60"
                     >
-                      {doc.status}
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex min-w-0 flex-1 items-center gap-4">
+                        <div className="rounded-lg bg-blue-500/10 p-3">
+                          <FileText size={22} className="text-blue-400" />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-white">
+                            {doc.title}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            Document #{doc.id} ·{" "}
+                            {new Date(doc.created_at).toLocaleDateString()}
+                          </p>
+
+                          {doc.error_message && (
+                            <p className="mt-2 text-xs text-red-400">
+                              {doc.error_message}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${status.style}`}
+                      >
+                        <StatusIcon size={14} />
+                        {status.label}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
+
           {/* AI Research */}
           <div
             id="research"
-            className="rounded-xl border border-slate-800 bg-slate-900 p-6"
+            className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900"
           >
-            <h3 className="text-xl font-semibold">
-              AI Research Assistant
-            </h3>
+            {/* Research header */}
+            <div className="border-b border-slate-800 bg-slate-900 p-6">
+              <div className="flex items-center gap-4">
+                <div className="rounded-xl bg-blue-500/15 p-3">
+                  <BrainCircuit size={28} className="text-blue-400" />
+                </div>
 
-            <p className="mt-2 text-sm text-slate-400">
-              Ask questions about your uploaded research documents.
-            </p>
-
-            {/* Document selection */}
-            <div className="mt-6 rounded-lg border border-slate-700 bg-slate-800/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h4 className="font-semibold text-white">
-                    Knowledge collection
-                  </h4>
+                  <h3 className="text-xl font-semibold text-white">
+                    AI Research Assistant
+                  </h3>
 
-                  <p className="mt-1 text-xs text-slate-400">
-                    {selectedDocumentIds.length === 0
-                      ? "Searching all your documents"
-                      : `Searching ${selectedDocumentIds.length} selected document(s)`}
+                  <p className="mt-1 text-sm text-slate-400">
+                    Explore your documents and generate evidence-based answers
+                    using AI-powered research.
                   </p>
                 </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={selectAllDocuments}
-                    disabled={readyDocuments.length === 0}
-                    className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-300 hover:bg-slate-700 disabled:opacity-40"
-                  >
-                    Select all
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={clearDocumentSelection}
-                    disabled={selectedDocumentIds.length === 0}
-                    className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-300 hover:bg-slate-700 disabled:opacity-40"
-                  >
-                    Clear
-                  </button>
-                </div>
               </div>
-
-              <p className="mt-3 text-xs text-slate-400">
-                Leave all documents unchecked to search your entire knowledge base.
-              </p>
-
-              {readyDocuments.length === 0 ? (
-                <p className="mt-4 text-sm text-yellow-400">
-                  No ready documents available. Upload and process a document first.
-                </p>
-              ) : (
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {readyDocuments.map((doc) => (
-                    <label
-                      key={doc.id}
-                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-700 p-3 transition hover:border-blue-500 hover:bg-slate-700/50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedDocumentIds.includes(doc.id)}
-                        onChange={() => toggleDocumentSelection(doc.id)}
-                        className="h-4 w-4 accent-blue-500"
-                      />
-
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-slate-200">
-                          {doc.title}
-                        </span>
-
-                        <span className="text-xs text-slate-500">
-                          Document #{doc.id}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* Research question */}
-            <textarea
-              className="mt-5 min-h-32 w-full rounded-lg border border-slate-700 bg-slate-800 p-4 text-white outline-none focus:border-blue-500"
-              placeholder="Example: What are the main findings in my research documents?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-            />
+            {/* Research workspace */}
+            <div className="space-y-6 p-6">
+              {/* Document selection */}
+              <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-lg bg-blue-500/10 p-2">
+                      <Files size={20} className="text-blue-400" />
+                    </div>
 
-            <button
-              onClick={askQuestion}
-              disabled={loading || !question.trim()}
-              className="mt-4 rounded-lg bg-blue-600 px-6 py-3 font-medium hover:bg-blue-500 disabled:opacity-50"
-            >
-              {loading ? "Researching..." : "✧ Ask ResearchAI"}
-            </button>
+                    <div>
+                      <h4 className="font-semibold text-white">
+                        Knowledge collection
+                      </h4>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        {selectedDocumentIds.length === 0
+                          ? "Searching all your documents"
+                          : `Searching ${selectedDocumentIds.length} selected document(s)`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={selectAllDocuments}
+                      disabled={readyDocuments.length === 0}
+                      className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-blue-500 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Select all
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={clearDocumentSelection}
+                      disabled={selectedDocumentIds.length === 0}
+                      className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <p className="mt-4 text-xs text-slate-400">
+                  Choose specific documents or leave everything unchecked
+                  to search your entire knowledge base.
+                </p>
+
+                {readyDocuments.length === 0 ? (
+                  <div className="mt-4 flex items-center gap-2 rounded-lg border border-amber-800/50 bg-amber-950/20 p-3">
+                    <AlertCircle size={17} className="shrink-0 text-amber-400" />
+
+                    <p className="text-sm text-amber-300">
+                      No ready documents available. Upload and process a
+                      document first.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {readyDocuments.map((doc) => (
+                      <label
+                        key={doc.id}
+                        className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition ${
+                          selectedDocumentIds.includes(doc.id)
+                            ? "border-blue-500 bg-blue-500/10"
+                            : "border-slate-700 bg-slate-900/50 hover:border-slate-500"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedDocumentIds.includes(doc.id)}
+                          onChange={() => toggleDocumentSelection(doc.id)}
+                          className="h-4 w-4 accent-blue-500"
+                        />
+
+                        <FileText
+                          size={18}
+                          className="shrink-0 text-blue-400"
+                        />
+
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-slate-200">
+                            {doc.title}
+                          </span>
+
+                          <span className="text-xs text-slate-500">
+                            Document #{doc.id}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Research question */}
+              <div>
+                <label
+                  htmlFor="research-question"
+                  className="mb-3 block text-sm font-semibold text-white"
+                >
+                  What would you like to research?
+                </label>
+
+                <textarea
+                  id="research-question"
+                  className="min-h-36 w-full resize-y rounded-xl border border-slate-700 bg-slate-800/70 p-4 text-sm leading-6 text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  placeholder="Example: What are the main findings in my research documents? Compare the key findings and identify important risks."
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                />
+
+                <p className="mt-2 text-xs text-slate-500">
+                  Ask a question based on the content of your uploaded
+                  documents.
+                </p>
+              </div>
+
+              {/* Ask button */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  AI-generated answers are grounded in retrieved document
+                  evidence.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={askQuestion}
+                  disabled={loading || !question.trim()}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loading ? (
+                    <>
+                      <LoaderCircle size={18} className="animate-spin" />
+                      Researching...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={18} />
+                      Ask ResearchAI
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
 
             {/* AI response */}
             {answer && (
-              <div className="mt-6 rounded-lg border border-slate-700 bg-slate-800 p-5">
-                <h4 className="font-semibold text-blue-400">
-                  AI Response
-                </h4>
+              <div className="border-t border-slate-800 p-6">
+                {/* Evidence assessment */}
+                {answer.evidence_status && (
+                  <div
+                    className={`mb-6 rounded-xl border p-5 ${
+                      answer.evidence_status === "sufficient"
+                        ? "border-green-800 bg-green-950/30"
+                        : answer.evidence_status === "partial"
+                        ? "border-amber-800 bg-amber-950/30"
+                        : "border-red-800 bg-red-950/30"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {answer.evidence_status === "sufficient" ? (
+                        <CheckCircle2 size={20} className="text-green-400" />
+                      ) : answer.evidence_status === "partial" ? (
+                        <AlertCircle size={20} className="text-amber-400" />
+                      ) : (
+                        <AlertCircle size={20} className="text-red-400" />
+                      )}
+
+                      <h4 className="font-semibold text-white">
+                        Evidence assessment:{" "}
+                        {answer.evidence_status.toUpperCase()}
+                      </h4>
+                    </div>
+
+                    <p className="mt-3 text-sm leading-6 text-slate-300">
+                      {answer.evidence_status === "sufficient"
+                        ? "Your documents contain evidence supporting the requested information."
+                        : answer.evidence_status === "partial"
+                        ? "Your documents support some parts of the question, but other information is missing."
+                        : "Your documents do not contain sufficient evidence to answer this question."}
+                    </p>
+
+                    {answer.supported_points &&
+                      answer.supported_points.length > 0 && (
+                        <div className="mt-5">
+                          <h5 className="text-sm font-semibold text-green-400">
+                            Supported information
+                          </h5>
+
+                          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
+                            {answer.supported_points.map((point, index) => (
+                              <li key={index}>{point}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                    {answer.missing_information &&
+                      answer.missing_information.length > 0 && (
+                        <div className="mt-5">
+                          <h5 className="text-sm font-semibold text-amber-400">
+                            Missing information
+                          </h5>
+
+                          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
+                            {answer.missing_information.map((item, index) => (
+                              <li key={index}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </div>
+                )}
+
+                {/* AI answer */}
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="rounded-lg bg-blue-500/10 p-2">
+                    <BrainCircuit size={20} className="text-blue-400" />
+                  </div>
+
+                  <div>
+                    <h4 className="font-semibold text-white">
+                      AI Research Results
+                    </h4>
+
+                    <p className="text-xs text-slate-500">
+                      Generated from your document evidence
+                    </p>
+                  </div>
+                </div>
 
                 {/* Markdown answer */}
-                <div className="mt-3 max-w-none leading-7">
+                <div className="max-w-none leading-7">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
@@ -639,56 +974,62 @@ export default function Home() {
 
                 {/* Sources */}
                 {answer.sources && answer.sources.length > 0 && (
-                  <div className="mt-6 border-t border-slate-700 pt-4">
-                    <h5 className="text-lg font-semibold text-white">
-                      Sources ({answer.sources.length})
-                    </h5>
+                  <div className="mt-8 border-t border-slate-700 pt-5">
+                    <div className="mb-4 flex items-center gap-2">
+                      <Files size={19} className="text-blue-400" />
 
-                    {answer.sources.map((source, index) => (
-                      <div
-                        key={`${source.document_id}-${source.chunk ?? index}`}
-                        className="mt-4 rounded-lg border border-slate-700 bg-slate-800/50 p-4"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="font-semibold text-slate-200">
-                            Source {index + 1}:{" "}
-                            {source.title || "Untitled document"}
-                          </p>
+                      <h5 className="text-lg font-semibold text-white">
+                        Referenced sources ({answer.sources.length})
+                      </h5>
+                    </div>
 
-                          {source.score !== undefined && (
-                            <span className="text-xs text-sky-300">
-                              Relevance: {(source.score * 100).toFixed(1)}%
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-400">
-                          {source.page_number != null && (
-                            <span>Page: {source.page_number}</span>
-                          )}
-
-                          {source.chunk !== undefined && (
-                            <span>Chunk: {source.chunk}</span>
-                          )}
-
-                          {source.document_id !== undefined && (
-                            <span>Document ID: {source.document_id}</span>
-                          )}
-                        </div>
-
-                        {source.text && (
-                          <details className="mt-3">
-                            <summary className="cursor-pointer text-sm text-sky-400 hover:text-sky-300">
-                              View source excerpt
-                            </summary>
-
-                            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">
-                              {source.text}
+                    <div className="space-y-3">
+                      {answer.sources.map((source, index) => (
+                        <div
+                          key={`${source.document_id}-${source.chunk ?? index}`}
+                          className="rounded-xl border border-slate-700 bg-slate-800/50 p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-slate-200">
+                              Source {index + 1}:{" "}
+                              {source.title || "Untitled document"}
                             </p>
-                          </details>
-                        )}
-                      </div>
-                    ))}
+
+                            {source.score !== undefined && (
+                              <span className="rounded-md bg-sky-500/10 px-2 py-1 text-xs text-sky-300">
+                                Ranking score: {source.score.toFixed(4)}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-400">
+                            {source.page_number != null && (
+                              <span>Page: {source.page_number}</span>
+                            )}
+
+                            {source.chunk !== undefined && (
+                              <span>Chunk: {source.chunk}</span>
+                            )}
+
+                            {source.document_id !== undefined && (
+                              <span>Document ID: {source.document_id}</span>
+                            )}
+                          </div>
+
+                          {source.text && (
+                            <details className="mt-4">
+                              <summary className="cursor-pointer text-sm font-medium text-sky-400 transition hover:text-sky-300">
+                                View source excerpt
+                              </summary>
+
+                              <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-900/70 p-4 text-sm leading-6 text-slate-300">
+                                {source.text}
+                              </p>
+                            </details>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
