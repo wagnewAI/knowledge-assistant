@@ -1,4 +1,11 @@
 
+import logging
+
+from .llm.exceptions import (
+    LLMConfigurationError,
+    LLMProviderError,
+    LLMResponseError,
+)
 from pathlib import Path
 
 from django.db import transaction
@@ -20,7 +27,7 @@ from .services import (
     embed_texts,
     split_text_with_pages,
 )
-
+logger = logging.getLogger(__name__)
 
 class DocumentViewSet(viewsets.ModelViewSet):
     serializer_class = DocumentSerializer
@@ -210,6 +217,7 @@ def ask(request):
     data = serializer.validated_data
     document_ids = data.get("document_ids")
 
+    # Verify that selected documents belong to the current user.
     if document_ids is not None:
         owned_ids = set(
             Document.objects.filter(
@@ -225,19 +233,58 @@ def ask(request):
                 )
             })
 
+    # Generate the answer whether or not document_ids were supplied.
     try:
         result = answer_question(
-            request.user,
-            data["question"],
-            data["top_k"],
-            document_ids,
+            owner=request.user,
+            question=data["question"],
+            top_k=data["top_k"],
+            document_ids=document_ids,
         )
 
-    except Exception as exc:
-        raise APIException(
-            "Unable to answer the question. "
-            "Check the server configuration and logs."
-        ) from exc
+    except LLMConfigurationError:
+        logger.exception("LLM configuration error.")
+
+        return Response(
+            {
+                "error": "LLM configuration error.",
+                "detail": "The AI service is not configured correctly.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    except LLMProviderError:
+        logger.exception("LLM provider request failed.")
+
+        return Response(
+            {
+                "error": "AI provider temporarily unavailable.",
+                "detail": "Please try again later.",
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    except LLMResponseError:
+        logger.exception("Invalid LLM response.")
+
+        return Response(
+            {
+                "error": "Invalid AI provider response.",
+                "detail": "The AI service returned an unexpected response.",
+            },
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+
+    except Exception:
+        logger.exception("Unexpected error while answering question.")
+
+        return Response(
+            {
+                "error": "Unable to answer the question.",
+                "detail": "An unexpected server error occurred.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     return Response(
         result,

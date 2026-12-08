@@ -1,5 +1,7 @@
 
-from typing import Type
+import logging
+import time
+from typing import Callable, Type
 
 from django.conf import settings
 
@@ -14,6 +16,9 @@ from .exceptions import (
     LLMProviderError,
     LLMResponseError,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def convert_to_gemini_schema(
@@ -42,6 +47,65 @@ def convert_to_gemini_schema(
     clean_schema(schema)
 
     return schema
+
+
+def call_with_retry(
+    operation: Callable,
+    max_attempts: int = 3,
+):
+    """
+    Retry temporary Gemini API failures.
+
+    Retry delays:
+        Attempt 1 failure: wait 2 seconds.
+        Attempt 2 failure: wait 4 seconds.
+
+    Maximum attempts: 3.
+    """
+
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least 1.")
+
+    retryable_status_codes = {429, 500, 502, 503, 504}
+
+    for attempt in range(max_attempts):
+        try:
+            return operation()
+
+        except Exception as exc:
+            status_code = (
+                getattr(exc, "status_code", None)
+                or getattr(exc, "code", None)
+            )
+
+            try:
+                status_code = int(status_code)
+            except (TypeError, ValueError):
+                status_code = None
+
+            is_retryable = (
+                status_code in retryable_status_codes
+                or isinstance(
+                    exc,
+                    (TimeoutError, ConnectionError),
+                )
+            )
+
+            if not is_retryable or attempt == max_attempts - 1:
+                raise
+
+            wait_seconds = 2 ** (attempt + 1)
+
+            logger.warning(
+                "Temporary Gemini API error. "
+                "Retrying in %s seconds. Attempt %s/%s. Error: %s",
+                wait_seconds,
+                attempt + 2,
+                max_attempts,
+                exc,
+            )
+
+            time.sleep(wait_seconds)
 
 
 class OpenAIProvider:
@@ -157,16 +221,18 @@ class GeminiProvider:
         prompt: str,
         system_instruction: str = "",
     ) -> str:
-        """Generate an ordinary text response."""
+        """Generate an ordinary text response with retry support."""
 
         try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction or None,
-                    max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
-                ),
+            response = call_with_retry(
+                lambda: self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction or None,
+                        max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
+                    ),
+                )
             )
 
             if not response.text:
@@ -190,22 +256,24 @@ class GeminiProvider:
         response_schema: Type[BaseModel],
         system_instruction: str = "",
     ) -> BaseModel:
-        """Generate a response matching a Pydantic schema."""
+        """Generate a structured response with retry support."""
 
         try:
             gemini_schema = convert_to_gemini_schema(
                 response_schema
             )
 
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction or None,
-                    max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
-                    response_mime_type="application/json",
-                    response_schema=gemini_schema,
-                ),
+            response = call_with_retry(
+                lambda: self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction or None,
+                        max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
+                        response_mime_type="application/json",
+                        response_schema=gemini_schema,
+                    ),
+                )
             )
 
             parsed = response.parsed
