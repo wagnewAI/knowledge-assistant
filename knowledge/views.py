@@ -9,7 +9,7 @@ from .llm.exceptions import (
 from pathlib import Path
 
 from django.db import transaction
-
+from django.http import FileResponse, Http404
 from pypdf import PdfReader
 
 from rest_framework import status, viewsets
@@ -206,6 +206,42 @@ class DocumentViewSet(viewsets.ModelViewSet):
             DocumentSerializer(document).data,
             status=status.HTTP_200_OK,
         )
+    @action(detail=True, methods=["get"])
+    def preview(self, request, pk=None):
+        document = self.get_object()
+
+        file_path = Path(document.file.name)
+        extension = file_path.suffix.lower()
+
+        content_types = {
+            ".pdf": "application/pdf",
+            ".txt": "text/plain; charset=utf-8",
+            ".md": "text/markdown; charset=utf-8",
+        }
+
+        content_type = content_types.get(extension)
+
+        if content_type is None:
+            raise ValidationError(
+                "Preview is not supported for this file type."
+            )
+
+        try:
+            file = document.file.open("rb")
+        except (FileNotFoundError, OSError):
+            raise Http404("Document file not found.")
+
+        response = FileResponse(
+            file,
+            content_type=content_type,
+        )
+
+        response["Content-Disposition"] = (
+            f'inline; filename="{file_path.name}"'
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+
+        return response
 
 
 @api_view(["POST"])

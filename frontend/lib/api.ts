@@ -29,5 +29,29 @@ export async function apiRequest<T>(
     throw new Error(`API error (${response.status}): ${message}`);
   }
 
-  return response.json() as Promise<T>;
+ if (response.status === 204) {
+  return undefined as T;
+}
+
+return response.json() as Promise<T>;
+}
+
+export async function apiFileRequest(
+  endpoint: string,
+  username: string,
+  password: string
+): Promise<Response> {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method: "GET",
+    headers: {
+      ...createAuthHeader(username, password),
+    },
+  });
+
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(`API error (${response.status}): ${message}`);
+  }
+
+  return response;
 }

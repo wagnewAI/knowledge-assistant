@@ -18,10 +18,11 @@ import {
   LoaderCircle,
   Menu,
   X,
+  Trash2,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { apiRequest } from "../lib/api";
+import { apiRequest, apiFileRequest } from "../lib/api";
 
 interface Document {
   id: number;
@@ -60,6 +61,17 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [previewDocument, setPreviewDocument] = useState<Document | null>(null);
+  const [previewContent, setPreviewContent] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [deletingDocumentId, setDeletingDocumentId] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [documentSearch, setDocumentSearch] = useState("");
+  const [documentStatusFilter, setDocumentStatusFilter] = useState<
+    "all" | Document["status"]
+  >("all");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AskResult | null>(null);
 
@@ -83,6 +95,79 @@ export default function Home() {
       setDocuments(Array.isArray(data) ? data : data.results);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load documents.");
+    }
+  }
+
+  async function previewDocumentFile(doc: Document) {
+    setPreviewDocument(doc);
+    setPreviewContent("");
+    setPreviewUrl("");
+    setPreviewError("");
+    setPreviewLoading(true);
+
+    try {
+      const response = await apiFileRequest(
+        `/api/documents/${doc.id}/preview/`,
+        username,
+        password
+      );
+
+      const extension = doc.file
+        .split("?")[0]
+        .split(".")
+        .pop()
+        ?.toLowerCase();
+
+      if (extension === "pdf") {
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        setPreviewUrl(objectUrl);
+      } else if (extension === "txt" || extension === "md") {
+        const text = await response.text();
+        setPreviewContent(text);
+      } else {
+        throw new Error("Preview is not supported for this file type.");
+      }
+    } catch (err) {
+      setPreviewError(
+        err instanceof Error ? err.message : "Could not preview document."
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  async function deleteDocument(documentId: number) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this document? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setDeletingDocumentId(documentId);
+    setDeleteError("");
+
+    try {
+      await apiRequest<void>(
+        `/api/documents/${documentId}/`,
+        username,
+        password,
+        {
+          method: "DELETE",
+        }
+      );
+
+      setSelectedDocumentIds((previous) =>
+        previous.filter((id) => id !== documentId)
+      );
+
+      await loadDocuments();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete document."
+      );
+    } finally {
+      setDeletingDocumentId(null);
     }
   }
 
@@ -214,6 +299,19 @@ export default function Home() {
   const failedCount = documents.filter(
     (doc) => doc.status === "failed"
   ).length;
+
+  // Filter documents by title and status
+  const filteredDocuments = documents.filter((doc) => {
+    const matchesSearch = doc.title
+      .toLowerCase()
+      .includes(documentSearch.trim().toLowerCase());
+
+    const matchesStatus =
+      documentStatusFilter === "all" ||
+      doc.status === documentStatusFilter;
+
+    return matchesSearch && matchesStatus;
+  });
 
   if (!authenticated) {
     return (
@@ -725,10 +823,34 @@ export default function Home() {
                 <p className="mt-1 text-sm text-slate-400">
                   Manage your uploaded research documents.
                 </p>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={documentSearch}
+                    onChange={(e) => setDocumentSearch(e.target.value)}
+                    placeholder="Search documents by title..."
+                    className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                  />
+
+                  <select
+                    value={documentStatusFilter}
+                    onChange={(e) =>
+                      setDocumentStatusFilter(
+                        e.target.value as "all" | Document["status"]
+                      )
+                    }
+                    className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="ready">Ready</option>
+                    <option value="processing">Processing</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
               </div>
 
               <span className="rounded-full bg-slate-800 px-3 py-1 text-sm text-slate-300">
-                {documents.length} total
+                {filteredDocuments.length} of {documents.length} documents
               </span>
             </div>
 
@@ -744,9 +866,21 @@ export default function Home() {
                   Upload your first research document to build your knowledge base.
                 </p>
               </div>
+            ) : filteredDocuments.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-700 bg-slate-800/30 p-10 text-center">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-slate-800">
+                  <FileText size={26} className="text-slate-400" />
+                </div>
+
+                <p className="font-medium text-white">No documents match your search</p>
+
+                <p className="mt-2 text-sm text-slate-400">
+                  Try adjusting your search or filter criteria.
+                </p>
+              </div>
             ) : (
               <div className="space-y-3">
-                {documents.map((doc) => {
+                {filteredDocuments.map((doc) => {
                   const statusConfig = {
                     ready: {
                       label: "Ready",
@@ -795,13 +929,42 @@ export default function Home() {
                           )}
                         </div>
                       </div>
+                      <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${status.style}`}
+                        >
+                          <StatusIcon size={14} />
+                          {status.label}
+                        </span>
 
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${status.style}`}
-                      >
-                        <StatusIcon size={14} />
-                        {status.label}
-                      </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => previewDocumentFile(doc)}
+                            disabled={doc.status !== "ready" || previewLoading}
+                            className="inline-flex items-center gap-2 rounded-lg border border-blue-500/20 bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-400 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            title="Preview document"
+                          >
+                            <FileText size={14} />
+                            Preview
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => deleteDocument(doc.id)}
+                            disabled={deletingDocumentId === doc.id}
+                            className="inline-flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            title="Delete document"
+                          >
+                            {deletingDocumentId === doc.id ? (
+                              <LoaderCircle size={14} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                            {deletingDocumentId === doc.id ? "Deleting..." : "Delete"}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
