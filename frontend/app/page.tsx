@@ -196,6 +196,21 @@ export default function Home() {
     }
   }, [authenticated]);
 
+  useEffect(() => {
+    if (authenticated) {
+      loadDocuments();
+    }
+  }, [authenticated]);
+
+  // Clean up temporary PDF preview URLs
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
   async function uploadDocument() {
     if (!selectedFile || !documentTitle.trim()) {
       setError("Please enter a document title and select a file.");
@@ -971,6 +986,72 @@ export default function Home() {
               </div>
             )}
           </div>
+
+          {/* Document preview viewer */}
+          {previewDocument && (
+            <div className="mb-8 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+              {/* Preview header */}
+              <div className="flex items-center justify-between gap-4 border-b border-slate-800 p-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <FileText className="shrink-0 text-blue-400" size={22} />
+
+                  <div className="min-w-0">
+                    <h3 className="truncate font-semibold text-white">
+                      {previewDocument.title}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Document preview
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewDocument(null);
+                    setPreviewContent("");
+                    setPreviewError("");
+                    setPreviewUrl("");
+                  }}
+                  className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                  title="Close preview"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Preview content */}
+              <div className="p-4">
+                {previewLoading ? (
+                  <div className="flex items-center justify-center gap-3 py-16 text-slate-400">
+                    <LoaderCircle size={22} className="animate-spin" />
+                    Loading document preview...
+                  </div>
+                ) : previewError ? (
+                  <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-5 text-center text-sm text-red-400">
+                    {previewError}
+                  </div>
+                ) : previewUrl ? (
+                  <iframe
+                    src={previewUrl}
+                    title={`Preview of ${previewDocument.title}`}
+                    className="h-[700px] w-full rounded-lg border border-slate-700 bg-white"
+                  />
+                ) : previewDocument.file.toLowerCase().split("?")[0].endsWith(".md") ? (
+                  <div className="prose prose-invert prose-slate max-w-none overflow-x-auto rounded-lg bg-slate-800/40 p-5">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {previewContent}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <pre className="max-h-[700px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-800/40 p-5 text-sm leading-7 text-slate-200">
+                    {previewContent}
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
+
 
 
           {/* AI Research */}
