@@ -1035,7 +1035,7 @@ export default function Home() {
                   <iframe
                     src={previewUrl}
                     title={`Preview of ${previewDocument.title}`}
-                    className="h-[700px] w-full rounded-lg border border-slate-700 bg-white"
+                    className="h-175 w-full rounded-lg border border-slate-700 bg-white"
                   />
                 ) : previewDocument.file.toLowerCase().split("?")[0].endsWith(".md") ? (
                   <div className="prose prose-invert prose-slate max-w-none overflow-x-auto rounded-lg bg-slate-800/40 p-5">
@@ -1044,7 +1044,7 @@ export default function Home() {
                     </ReactMarkdown>
                   </div>
                 ) : (
-                  <pre className="max-h-[700px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-800/40 p-5 text-sm leading-7 text-slate-200">
+                  <pre className="max-h-175 overflow-auto whitespace-pre-wrap wrap-break-word rounded-lg bg-slate-800/40 p-5 text-sm leading-7 text-slate-200">
                     {previewContent}
                   </pre>
                 )}
