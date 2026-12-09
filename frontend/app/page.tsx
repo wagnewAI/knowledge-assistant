@@ -16,6 +16,8 @@ import {
   AlertCircle,
   FileUp,
   LoaderCircle,
+  Menu,
+  X,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -55,6 +57,7 @@ export default function Home() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [documents, setDocuments] = useState<Document[]>([]);
   const [question, setQuestion] = useState("");
@@ -268,6 +271,153 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-slate-950 text-white">
       <div className="flex min-h-screen">
+        {/* Mobile top navigation */}
+        <div className="fixed left-0 right-0 top-0 z-30 flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-3 md:hidden">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-blue-600/20 p-2">
+              <BrainCircuit className="h-6 w-6 text-blue-400" />
+            </div>
+
+            <div>
+              <h1 className="font-bold text-white">ResearchAI</h1>
+              <p className="text-xs text-slate-500">
+                Knowledge Intelligence
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800"
+          >
+            <Menu size={22} />
+          </button>
+        </div>
+
+        {/* Mobile navigation drawer */}
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 md:hidden">
+            {/* Backdrop */}
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setMobileMenuOpen(false)}
+              className="absolute inset-0 h-full w-full bg-black/60"
+            />
+
+            {/* Drawer */}
+            <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-800 bg-slate-900 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-800 p-5">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-blue-600/20 p-2">
+                    <BrainCircuit className="h-7 w-7 text-blue-400" />
+                  </div>
+
+                  <div>
+                    <h2 className="text-lg font-bold text-white">
+                      ResearchAI
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Knowledge Intelligence
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X size={21} />
+                </button>
+              </div>
+
+              <div className="flex-1 p-5">
+                <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Workspace
+                </p>
+
+                <nav className="space-y-2">
+                  <a
+                    href="#overview"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 rounded-lg bg-blue-600/15 px-3 py-3 text-sm font-medium text-blue-400"
+                  >
+                    <LayoutDashboard size={19} />
+                    Dashboard
+                  </a>
+
+                  <a
+                    href="#documents"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                  >
+                    <Files size={19} />
+                    Documents
+                  </a>
+
+                  <a
+                    href="#research"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                  >
+                    <Sparkles size={19} />
+                    AI Research
+                  </a>
+                </nav>
+
+                <div className="my-6 border-t border-slate-800" />
+
+                <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Preferences
+                </p>
+
+                <button
+                  type="button"
+                  disabled
+                  className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500"
+                  title="Settings coming soon"
+                >
+                  <Settings size={19} />
+                  Settings
+                </button>
+              </div>
+
+              <div className="border-t border-slate-800 p-5">
+                <div className="flex items-center gap-3 rounded-xl bg-slate-800/70 p-3">
+                  <div className="rounded-full bg-slate-700 p-2">
+                    <UserRound size={20} className="text-slate-300" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-white">
+                      {username}
+                    </p>
+                    <p className="text-xs text-slate-500">Signed in</p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setAuthenticated(false);
+                    setPassword("");
+                    setDocuments([]);
+                    setAnswer(null);
+                    setSelectedDocumentIds([]);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
+                >
+                  <LogOut size={18} />
+                  Sign out
+                </button>
+              </div>
+            </aside>
+          </div>
+        )}
 
 
     {/* Sidebar */}
@@ -368,7 +518,7 @@ export default function Home() {
 
 
         {/* Main content */}
-        <section className="min-w-0 flex-1 p-5 md:p-10">
+        <section className="min-w-0 flex-1 px-4 pb-6 pt-20 md:p-10">
 
           <header
             id="overview"
@@ -411,7 +561,7 @@ export default function Home() {
 
 
           {/* Statistics */}
-          <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {[
               {
                 label: "Total documents",
@@ -447,7 +597,7 @@ export default function Home() {
               return (
                 <div
                   key={item.label}
-                  className="rounded-xl border border-slate-800 bg-slate-900 p-5 transition hover:border-slate-700"
+                  className="rounded-xl border border-slate-800 bg-slate-900 p-3 transition hover:border-slate-700 sm:p-5"
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-medium text-slate-400">
@@ -472,7 +622,7 @@ export default function Home() {
           {/* Document upload */}
           <div
             id="documents"
-            className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-6"
+            className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6"
           >
             <div className="mb-6 flex items-center gap-3">
               <div className="rounded-xl bg-blue-500/10 p-3">
@@ -480,7 +630,7 @@ export default function Home() {
               </div>
 
               <div>
-                <h3 className="text-xl font-semibold text-white">
+                <h3 className="text-lg font-semibold text-white sm:text-xl">
                   Upload documents
                 </h3>
                 <p className="mt-1 text-sm text-slate-400">
@@ -543,8 +693,8 @@ export default function Home() {
                 !selectedFile ||
                 !documentTitle.trim()
               }
-              className="mt-6 flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-            >
+              className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              >
               {uploading ? (
                 <>
                   <LoaderCircle size={18} className="animate-spin" />
@@ -566,7 +716,7 @@ export default function Home() {
 
 
           {/* Recent documents */}
-          <div className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-6">
+          <div className="mb-8 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
             <div className="mb-6 flex items-center justify-between">
               <div>
                 <h3 className="text-xl font-semibold text-white">
@@ -621,10 +771,10 @@ export default function Home() {
                   return (
                     <div
                       key={doc.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-800/30 p-4 transition hover:border-slate-700 hover:bg-slate-800/60"
+                      className="flex flex-col items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-800/30 p-3 transition hover:border-slate-700 hover:bg-slate-800/60 sm:flex-row sm:items-center sm:p-4"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-4">
-                        <div className="rounded-lg bg-blue-500/10 p-3">
+                        <div className="shrink-0 rounded-lg bg-blue-500/10 p-2.5 sm:p-3">
                           <FileText size={22} className="text-blue-400" />
                         </div>
 
@@ -666,7 +816,7 @@ export default function Home() {
             className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900"
           >
             {/* Research header */}
-            <div className="border-b border-slate-800 bg-slate-900 p-6">
+            <div className="border-b border-slate-800 bg-slate-900 p-4 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="rounded-xl bg-blue-500/15 p-3">
                   <BrainCircuit size={28} className="text-blue-400" />
@@ -686,9 +836,9 @@ export default function Home() {
             </div>
 
             {/* Research workspace */}
-            <div className="space-y-6 p-6">
+            <div className="space-y-6 p-4 sm:p-6">
               {/* Document selection */}
-              <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-5">
+              <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="rounded-lg bg-blue-500/10 p-2">
@@ -708,7 +858,7 @@ export default function Home() {
                     </div>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={selectAllDocuments}
@@ -815,7 +965,7 @@ export default function Home() {
                   type="button"
                   onClick={askQuestion}
                   disabled={loading || !question.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   {loading ? (
                     <>
@@ -838,7 +988,7 @@ export default function Home() {
                 {/* Evidence assessment */}
                 {answer.evidence_status && (
                   <div
-                    className={`mb-6 rounded-xl border p-5 ${
+                    className={`mb-6 rounded-xl border p-4 sm:p-5 ${
                       answer.evidence_status === "sufficient"
                         ? "border-green-800 bg-green-950/30"
                         : answer.evidence_status === "partial"
@@ -855,7 +1005,7 @@ export default function Home() {
                         <AlertCircle size={20} className="text-red-400" />
                       )}
 
-                      <h4 className="font-semibold text-white">
+                      <h4 className="text-sm font-semibold text-white sm:text-base">
                         Evidence assessment:{" "}
                         {answer.evidence_status.toUpperCase()}
                       </h4>
@@ -908,7 +1058,7 @@ export default function Home() {
                   </div>
 
                   <div>
-                    <h4 className="font-semibold text-white">
+                    <h4 className="text-sm font-semibold text-white sm:text-base">
                       AI Research Results
                     </h4>
 
@@ -919,7 +1069,7 @@ export default function Home() {
                 </div>
 
                 {/* Markdown answer */}
-                <div className="max-w-none leading-7">
+                <div className="max-w-none wrap-break-word text-sm leading-7 sm:text-base">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
@@ -978,7 +1128,7 @@ export default function Home() {
                     <div className="mb-4 flex items-center gap-2">
                       <Files size={19} className="text-blue-400" />
 
-                      <h5 className="text-lg font-semibold text-white">
+                      <h5 className="text-base font-semibold text-white sm:text-lg">
                         Referenced sources ({answer.sources.length})
                       </h5>
                     </div>
@@ -987,7 +1137,7 @@ export default function Home() {
                       {answer.sources.map((source, index) => (
                         <div
                           key={`${source.document_id}-${source.chunk ?? index}`}
-                          className="rounded-xl border border-slate-700 bg-slate-800/50 p-4"
+                          className="rounded-xl border border-slate-700 bg-slate-800/50 p-3 sm:p-4"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="font-semibold text-slate-200">
