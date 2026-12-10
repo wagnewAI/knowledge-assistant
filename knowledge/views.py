@@ -1,6 +1,9 @@
 
 import logging
 
+from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+
 from .llm.exceptions import (
     LLMConfigurationError,
     LLMProviderError,
@@ -20,8 +23,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Chunk, Document
-from .serializers import AskSerializer, DocumentSerializer
-# from .services import answer_question, embed_texts, split_text
+from .serializers import (
+    AskSerializer,
+    AskResponseSerializer,
+    DocumentSerializer,
+    HealthSerializer,
+    ReindexResponseSerializer,
+)
 from .services import (
     answer_question,
     embed_texts,
@@ -31,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 class DocumentViewSet(viewsets.ModelViewSet):
     serializer_class = DocumentSerializer
+    lookup_value_regex = r"\d+"
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
@@ -123,6 +132,14 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 ]
             )
 
+    @extend_schema(
+        request=None,
+        responses={
+            200: ReindexResponseSerializer,
+            500: dict,
+        },
+        description="Rebuild the chunks and embeddings for an uploaded document.",
+    )
     @action(detail=True, methods=["post"])
     def reindex(self, request, pk=None):
         document = self.get_object()
@@ -188,6 +205,11 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 )
 
         except Exception:
+            logger.exception(
+                "Document reindexing failed for document ID %s",
+                document.id,
+            )
+
             document.status = Document.Status.FAILED
             document.error_message = (
                 "Document reindexing failed. "
@@ -202,10 +224,25 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 ]
             )
 
+            return Response(
+                {"detail": document.error_message},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
         return Response(
-            DocumentSerializer(document).data,
+            {
+                "detail": "Document reindexed successfully.",
+                "document": DocumentSerializer(document).data,
+            },
             status=status.HTTP_200_OK,
         )
+    @extend_schema(
+        responses={
+            (200, "application/pdf"): OpenApiTypes.BINARY,
+            (200, "text/plain"): OpenApiTypes.BINARY,
+            (200, "text/markdown"): OpenApiTypes.BINARY,
+        },
+        description="Preview the uploaded PDF, TXT, or Markdown file.",
+    )
     @action(detail=True, methods=["get"])
     def preview(self, request, pk=None):
         document = self.get_object()
@@ -244,6 +281,16 @@ class DocumentViewSet(viewsets.ModelViewSet):
         return response
 
 
+@extend_schema(
+    request=AskSerializer,
+    responses={
+        200: AskResponseSerializer,
+        500: dict,
+        502: dict,
+        503: dict,
+    },
+    description="Answer a question using retrieved document evidence.",
+)
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def ask(request):
@@ -328,6 +375,10 @@ def ask(request):
     )
 
 
+@extend_schema(
+    responses=HealthSerializer,
+    description="Check whether the API is available.",
+)
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def health(request):
