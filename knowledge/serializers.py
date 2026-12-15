@@ -10,6 +10,15 @@ class DocumentSerializer(serializers.ModelSerializer):
         source="chunks.count",
         read_only=True,
     )
+    title = serializers.CharField(
+        required=True,
+        max_length=255,
+    )
+
+    file = serializers.FileField(
+        required=True,
+        write_only=False,
+    )
     class Meta:
         model = Document
         fields = [

@@ -2,6 +2,7 @@
 
 import pgvector.django.vector
 from django.db import migrations
+from pgvector.django import VectorExtension
 
 
 class Migration(migrations.Migration):
@@ -11,9 +12,15 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        VectorExtension(),
+
         migrations.AddField(
             model_name='chunk',
             name='embedding_vector',
-            field=pgvector.django.vector.VectorField(blank=True, dimensions=768, null=True),
+            field=pgvector.django.vector.VectorField(
+                blank=True,
+                dimensions=768,
+                null=True,
+            ),
         ),
     ]
