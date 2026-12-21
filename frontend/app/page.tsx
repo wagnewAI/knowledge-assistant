@@ -22,7 +22,14 @@ import {
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { apiRequest, apiFileRequest } from "../lib/api";
+import {
+  apiRequest,
+  apiFileRequest,
+  loginRequest,
+  setAuthTokens,
+  getAuthTokens,
+  logoutRequest,
+} from "../lib/api";
 
 interface Document {
   id: number;
@@ -57,6 +64,8 @@ interface AskResult {
 export default function Home() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [refreshToken, setRefreshToken] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -88,8 +97,13 @@ export default function Home() {
     try {
       const data = await apiRequest<Document[] | { results: Document[] }>(
         "/api/documents/",
-        username,
-        password
+        accessToken,
+        {},
+        refreshToken,
+        (tokens) => {
+          setAccessToken(tokens.access);
+          setRefreshToken(tokens.refresh);
+        }
       );
 
       setDocuments(Array.isArray(data) ? data : data.results);
@@ -108,8 +122,12 @@ export default function Home() {
     try {
       const response = await apiFileRequest(
         `/api/documents/${doc.id}/preview/`,
-        username,
-        password
+        accessToken,
+        refreshToken,
+        (tokens) => {
+          setAccessToken(tokens.access);
+          setRefreshToken(tokens.refresh);
+        }
       );
 
       const extension = doc.file
@@ -150,10 +168,14 @@ export default function Home() {
     try {
       await apiRequest<void>(
         `/api/documents/${documentId}/`,
-        username,
-        password,
+        accessToken,
         {
           method: "DELETE",
+        },
+        refreshToken,
+        (tokens) => {
+          setAccessToken(tokens.access);
+          setRefreshToken(tokens.refresh);
         }
       );
 
@@ -176,20 +198,50 @@ export default function Home() {
     setError("");
 
     try {
-      await apiRequest<{ status: string }>(
-        "/api/health/",
-        username,
-        password
-      );
+      const tokens = await loginRequest(username, password);
 
+      // Synchronize central token storage.
+      setAuthTokens(tokens);
+
+      // Update React state.
+      setAccessToken(tokens.access);
+      setRefreshToken(tokens.refresh);
       setAuthenticated(true);
-    } catch {
-      setError("Login failed. Check your Django username and password.");
+      setPassword("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Login failed. Please check your credentials."
+      );
     } finally {
       setLoading(false);
     }
   }
 
+  async function logout() {
+    try {
+      await logoutRequest((tokens) => {
+        setAccessToken(tokens.access);
+        setRefreshToken(tokens.refresh);
+      });
+    } catch (err) {
+      console.error("Logout request failed:", err);
+    } finally {
+      // Clear central token storage.
+      setAuthTokens(null);
+
+      // Clear React authentication state.
+      setAuthenticated(false);
+      setAccessToken("");
+      setRefreshToken("");
+      setPassword("");
+      setDocuments([]);
+      setAnswer(null);
+      setSelectedDocumentIds([]);
+      setMobileMenuOpen(false);
+    }
+  }
   useEffect(() => {
     if (authenticated) {
       loadDocuments();
@@ -227,11 +279,15 @@ export default function Home() {
 
       await apiRequest<Document>(
         "/api/documents/",
-        username,
-        password,
+        accessToken,
         {
           method: "POST",
           body: formData,
+        },
+        refreshToken,
+        (tokens) => {
+          setAccessToken(tokens.access);
+          setRefreshToken(tokens.refresh);
         }
       );
 
@@ -276,8 +332,7 @@ export default function Home() {
     try {
       const result = await apiRequest<AskResult>(
         "/api/ask/",
-        username,
-        password,
+        accessToken,
         {
           method: "POST",
           headers: {
@@ -290,6 +345,11 @@ export default function Home() {
               ? { document_ids: selectedDocumentIds }
               : {}),
           }),
+        },
+        refreshToken,
+        (tokens) => {
+          setAccessToken(tokens.access);
+          setRefreshToken(tokens.refresh);
         }
       );
 
@@ -514,14 +574,7 @@ export default function Home() {
                 </div>
 
                 <button
-                  onClick={() => {
-                    setAuthenticated(false);
-                    setPassword("");
-                    setDocuments([]);
-                    setAnswer(null);
-                    setSelectedDocumentIds([]);
-                    setMobileMenuOpen(false);
-                  }}
+                  onClick={logout}
                   className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
                 >
                   <LogOut size={18} />
@@ -614,13 +667,7 @@ export default function Home() {
         </div>
 
         <button
-          onClick={() => {
-            setAuthenticated(false);
-            setPassword("");
-            setDocuments([]);
-            setAnswer(null);
-            setSelectedDocumentIds([]);
-          }}
+          onClick={logout}
           className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
         >
           <LogOut size={18} />
