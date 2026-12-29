@@ -26,9 +26,8 @@ import {
   apiRequest,
   apiFileRequest,
   loginRequest,
-  setAuthTokens,
-  getAuthTokens,
   logoutRequest,
+  checkSession,
 } from "../lib/api";
 
 interface Document {
@@ -64,9 +63,8 @@ interface AskResult {
 export default function Home() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [accessToken, setAccessToken] = useState("");
-  const [refreshToken, setRefreshToken] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -96,14 +94,7 @@ export default function Home() {
   async function loadDocuments() {
     try {
       const data = await apiRequest<Document[] | { results: Document[] }>(
-        "/api/documents/",
-        accessToken,
-        {},
-        refreshToken,
-        (tokens) => {
-          setAccessToken(tokens.access);
-          setRefreshToken(tokens.refresh);
-        }
+        "/api/documents/"
       );
 
       setDocuments(Array.isArray(data) ? data : data.results);
@@ -111,6 +102,33 @@ export default function Home() {
       setError(err instanceof Error ? err.message : "Could not load documents.");
     }
   }
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreSession() {
+      try {
+        const active = await checkSession();
+
+        if (!cancelled) {
+          setAuthenticated(active);
+        }
+      } catch {
+        if (!cancelled) {
+          setAuthenticated(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setAuthChecking(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function previewDocumentFile(doc: Document) {
     setPreviewDocument(doc);
@@ -121,13 +139,7 @@ export default function Home() {
 
     try {
       const response = await apiFileRequest(
-        `/api/documents/${doc.id}/preview/`,
-        accessToken,
-        refreshToken,
-        (tokens) => {
-          setAccessToken(tokens.access);
-          setRefreshToken(tokens.refresh);
-        }
+        `/api/documents/${doc.id}/preview/`
       );
 
       const extension = doc.file
@@ -168,15 +180,7 @@ export default function Home() {
     try {
       await apiRequest<void>(
         `/api/documents/${documentId}/`,
-        accessToken,
-        {
-          method: "DELETE",
-        },
-        refreshToken,
-        (tokens) => {
-          setAccessToken(tokens.access);
-          setRefreshToken(tokens.refresh);
-        }
+        { method: "DELETE" }
       );
 
       setSelectedDocumentIds((previous) =>
@@ -198,21 +202,14 @@ export default function Home() {
     setError("");
 
     try {
-      const tokens = await loginRequest(username, password);
+      await loginRequest(username, password);
 
-      // Synchronize central token storage.
-      setAuthTokens(tokens);
-
-      // Update React state.
-      setAccessToken(tokens.access);
-      setRefreshToken(tokens.refresh);
       setAuthenticated(true);
       setPassword("");
+
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Login failed. Please check your credentials."
+        err instanceof Error ? err.message : "Login failed."
       );
     } finally {
       setLoading(false);
@@ -220,21 +217,16 @@ export default function Home() {
   }
 
   async function logout() {
-    try {
-      await logoutRequest((tokens) => {
-        setAccessToken(tokens.access);
-        setRefreshToken(tokens.refresh);
-      });
-    } catch (err) {
-      console.error("Logout request failed:", err);
-    } finally {
-      // Clear central token storage.
-      setAuthTokens(null);
+    setError("");
 
-      // Clear React authentication state.
+    try {
+      await logoutRequest();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Logout failed."
+      );
+    } finally {
       setAuthenticated(false);
-      setAccessToken("");
-      setRefreshToken("");
       setPassword("");
       setDocuments([]);
       setAnswer(null);
@@ -279,15 +271,9 @@ export default function Home() {
 
       await apiRequest<Document>(
         "/api/documents/",
-        accessToken,
         {
           method: "POST",
           body: formData,
-        },
-        refreshToken,
-        (tokens) => {
-          setAccessToken(tokens.access);
-          setRefreshToken(tokens.refresh);
         }
       );
 
@@ -332,7 +318,6 @@ export default function Home() {
     try {
       const result = await apiRequest<AskResult>(
         "/api/ask/",
-        accessToken,
         {
           method: "POST",
           headers: {
@@ -345,11 +330,6 @@ export default function Home() {
               ? { document_ids: selectedDocumentIds }
               : {}),
           }),
-        },
-        refreshToken,
-        (tokens) => {
-          setAccessToken(tokens.access);
-          setRefreshToken(tokens.refresh);
         }
       );
 
@@ -387,7 +367,16 @@ export default function Home() {
 
     return matchesSearch && matchesStatus;
   });
-
+  if (authChecking) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 text-white">
+        <div className="text-center">
+          <LoaderCircle className="mx-auto mb-4 h-10 w-10 animate-spin text-blue-400" />
+          <p className="text-slate-400">Restoring your session...</p>
+        </div>
+      </main>
+    );
+  }
   if (!authenticated) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
