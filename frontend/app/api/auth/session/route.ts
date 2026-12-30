@@ -32,26 +32,28 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
+    let accessToken: string | undefined = request.cookies.get(ACCESS_COOKIE)?.value;
     const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
 
-    if (!accessToken) {
-      return NextResponse.json(
-        { authenticated: false },
-        { status: 401 }
+    let backendResponse: Response | null = null;
+
+    // First, try the existing access token.
+    if (accessToken) {
+      backendResponse = await checkBackendSession(
+        backendUrl,
+        accessToken
       );
     }
-
-    let backendResponse = await checkBackendSession(
-      backendUrl,
-      accessToken
-    );
 
     let refreshedTokens:
       | { access: string; refresh?: string }
       | null = null;
 
-    if (backendResponse.status === 401 && refreshToken) {
+    // Refresh if access token is missing or expired.
+    if (
+      (!backendResponse || backendResponse.status === 401) &&
+      refreshToken
+    ) {
       const refreshResponse = await fetch(
         `${backendUrl}/api/accounts/refresh/`,
         {
@@ -68,30 +70,37 @@ export async function GET(request: NextRequest) {
         const data = await refreshResponse.json();
 
         if (typeof data.access === "string") {
+          const refreshedAccessToken = data.access;
+
           refreshedTokens = {
-            access: data.access,
+            access: refreshedAccessToken,
             refresh:
               typeof data.refresh === "string"
                 ? data.refresh
                 : undefined,
           };
 
-        const refreshedAccessToken: string = data.access;
+          accessToken = refreshedAccessToken;
 
-        accessToken = refreshedAccessToken;
-
-        backendResponse = await checkBackendSession(
+          // Verify the newly refreshed access token.
+          backendResponse = await checkBackendSession(
             backendUrl,
             refreshedAccessToken
-        );
+          );
         }
       }
     }
 
-    if (!backendResponse.ok) {
+    // No valid session.
+    if (!backendResponse || !backendResponse.ok) {
       const response = NextResponse.json(
         { authenticated: false },
-        { status: 401 }
+        {
+          status: 401,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
       );
 
       response.cookies.delete(ACCESS_COOKIE);
@@ -100,6 +109,7 @@ export async function GET(request: NextRequest) {
       return response;
     }
 
+    // Session is valid.
     const response = NextResponse.json(
       { authenticated: true },
       {
@@ -110,26 +120,36 @@ export async function GET(request: NextRequest) {
       }
     );
 
+    // Save refreshed tokens.
     if (refreshedTokens) {
-      response.cookies.set(ACCESS_COOKIE, refreshedTokens.access, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: ACCESS_TOKEN_MAX_AGE,
-      });
-
-      if (refreshedTokens.refresh) {
-        response.cookies.set(REFRESH_COOKIE, refreshedTokens.refresh, {
+      response.cookies.set(
+        ACCESS_COOKIE,
+        refreshedTokens.access,
+        {
           httpOnly: true,
           secure: process.env.NODE_ENV === "production",
           sameSite: "lax",
           path: "/",
-          maxAge: REFRESH_TOKEN_MAX_AGE,
-        });
+          maxAge: ACCESS_TOKEN_MAX_AGE,
+        }
+      );
+
+      if (refreshedTokens.refresh) {
+        response.cookies.set(
+          REFRESH_COOKIE,
+          refreshedTokens.refresh,
+          {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+            maxAge: REFRESH_TOKEN_MAX_AGE,
+          }
+        );
       }
     }
 
+    // Ensure CSRF cookie exists.
     if (!request.cookies.get(CSRF_COOKIE)?.value) {
       const bytes = crypto.getRandomValues(new Uint8Array(32));
 
