@@ -2,11 +2,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const ACCESS_COOKIE = "researchai_access";
-const REFRESH_COOKIE = "researchai_refresh";
 const CSRF_COOKIE = "researchai_csrf";
 const CSRF_HEADER = "x-csrf-token";
 
-const ACCESS_TOKEN_MAX_AGE = 15 * 60;
 const REFRESH_TOKEN_MAX_AGE = 24 * 60 * 60;
 
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
@@ -28,46 +26,6 @@ function csrfIsValid(request: NextRequest): boolean {
     headerToken &&
     cookieToken === headerToken
   );
-}
-
-function clearAuthCookies(response: NextResponse): void {
-  response.cookies.delete(ACCESS_COOKIE);
-  response.cookies.delete(REFRESH_COOKIE);
-}
-
-async function refreshAccessToken(
-  refreshToken: string,
-  backendUrl: string
-): Promise<{ access: string; refresh?: string } | null> {
-  const response = await fetch(
-    `${backendUrl}/api/accounts/refresh/`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ refresh: refreshToken }),
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    return null;
-  }
-
-  const data = await response.json();
-
-  if (typeof data.access !== "string") {
-    return null;
-  }
-
-  return {
-    access: data.access,
-    refresh:
-      typeof data.refresh === "string"
-        ? data.refresh
-        : undefined,
-  };
 }
 
 async function sendToBackend(
@@ -110,7 +68,7 @@ async function proxyRequest(
       );
     }
 
-    // Validate the request origin.
+    // Validate request origin.
     const origin = request.headers.get("origin");
     const expectedOrigin = request.nextUrl.origin;
 
@@ -121,7 +79,7 @@ async function proxyRequest(
       );
     }
 
-    // Protect state-changing requests against CSRF.
+    // Validate CSRF for state-changing requests.
     if (!SAFE_METHODS.includes(request.method)) {
       if (!csrfIsValid(request)) {
         return NextResponse.json(
@@ -131,8 +89,8 @@ async function proxyRequest(
       }
     }
 
-    let accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
-    const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+    const accessToken =
+      request.cookies.get(ACCESS_COOKIE)?.value;
 
     if (!accessToken) {
       return NextResponse.json(
@@ -146,42 +104,19 @@ async function proxyRequest(
 
     targetUrl.search = request.nextUrl.search;
 
-    // Read the request body only once.
+    // Read request body only once.
     const requestBody = SAFE_METHODS.includes(request.method)
       ? undefined
       : await request.arrayBuffer();
 
-    // First request to Django.
-    let backendResponse = await sendToBackend(
+    // Forward the request. Token refresh is handled only
+    // by the dedicated session endpoint.
+    const backendResponse = await sendToBackend(
       request,
       targetUrl,
       accessToken,
       requestBody
     );
-
-    let refreshedTokens:
-      | { access: string; refresh?: string }
-      | null = null;
-
-    // Refresh once if the access token has expired.
-    if (backendResponse.status === 401 && refreshToken) {
-      refreshedTokens = await refreshAccessToken(
-        refreshToken,
-        backendUrl
-      );
-
-      if (refreshedTokens) {
-        accessToken = refreshedTokens.access;
-
-        // Retry using the same buffered request body.
-        backendResponse = await sendToBackend(
-          request,
-          targetUrl,
-          accessToken,
-          requestBody
-        );
-      }
-    }
 
     const responseBody = await backendResponse.arrayBuffer();
 
@@ -198,37 +133,7 @@ async function proxyRequest(
 
     response.headers.set("Cache-Control", "no-store");
 
-    // Save refreshed tokens in HttpOnly cookies.
-    if (refreshedTokens) {
-      response.cookies.set(ACCESS_COOKIE, refreshedTokens.access, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: ACCESS_TOKEN_MAX_AGE,
-      });
-
-      if (refreshedTokens.refresh) {
-        response.cookies.set(REFRESH_COOKIE, refreshedTokens.refresh, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: "lax",
-          path: "/",
-          maxAge: REFRESH_TOKEN_MAX_AGE,
-        });
-      }
-    }
-
-    // Clear authentication cookies if refresh fails.
-    if (
-      backendResponse.status === 401 &&
-      refreshToken &&
-      !refreshedTokens
-    ) {
-      clearAuthCookies(response);
-    }
-
-    // Issue a CSRF token if the user does not have one.
+    // Issue a CSRF token if one does not exist.
     if (!request.cookies.get(CSRF_COOKIE)?.value) {
       response.cookies.set(CSRF_COOKIE, createCsrfToken(), {
         httpOnly: false,

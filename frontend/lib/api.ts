@@ -99,24 +99,52 @@ export async function checkSession(): Promise<boolean> {
   return response.ok;
 }
 
+let sessionRefreshPromise: Promise<boolean> | null = null;
+
+async function refreshSessionOnce(): Promise<boolean> {
+  if (!sessionRefreshPromise) {
+    sessionRefreshPromise = checkSession().finally(() => {
+      sessionRefreshPromise = null;
+    });
+  }
+
+  return sessionRefreshPromise;
+}
+
 async function authorizedFetch(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<Response> {
-  // Existing callers use paths such as /api/documents/.
-  // The Next.js proxy adds the /api/ prefix itself.
-  const normalizedEndpoint = endpoint.replace(/^\/api\//, "").replace(/^\/+/, "");
+  const normalizedEndpoint = endpoint
+    .replace(/^\/api\//, "")
+    .replace(/^\/+/, "");
 
   const url = `${API_BASE_URL}/backend/${normalizedEndpoint}`;
 
-  const headers = buildHeaders(options);
+  const sendRequest = () => {
+    const headers = buildHeaders(options);
 
-  return fetch(url, {
-    ...options,
-    headers,
-    credentials: "same-origin",
-    cache: "no-store",
-  });
+    return fetch(url, {
+      ...options,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  };
+
+  let response = await sendRequest();
+
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const sessionValid = await refreshSessionOnce();
+
+  if (!sessionValid) {
+    return response;
+  }
+
+  return sendRequest();
 }
 
 export async function apiRequest<T>(

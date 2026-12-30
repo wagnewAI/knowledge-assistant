@@ -8,6 +8,86 @@ const CSRF_COOKIE = "researchai_csrf";
 const ACCESS_TOKEN_MAX_AGE = 15 * 60;
 const REFRESH_TOKEN_MAX_AGE = 24 * 60 * 60;
 
+interface RefreshedTokens {
+  access: string;
+  refresh?: string;
+}
+
+// Shared refresh operations within this Next.js server process.
+const refreshOperations = new Map<
+  string,
+  Promise<RefreshedTokens | null>
+>();
+
+async function getRefreshKey(refreshToken: string): Promise<string> {
+  const data = new TextEncoder().encode(refreshToken);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+async function refreshOnce(
+  backendUrl: string,
+  refreshToken: string
+): Promise<RefreshedTokens | null> {
+  const key = await getRefreshKey(refreshToken);
+
+  const existingOperation = refreshOperations.get(key);
+
+  if (existingOperation) {
+    return existingOperation;
+  }
+
+  const operation = (async (): Promise<RefreshedTokens | null> => {
+    try {
+      const response = await fetch(
+        `${backendUrl}/api/accounts/refresh/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh: refreshToken }),
+          cache: "no-store",
+        }
+      );
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = await response.json();
+
+      if (typeof data.access !== "string") {
+        return null;
+      }
+
+      return {
+        access: data.access,
+        refresh:
+          typeof data.refresh === "string"
+            ? data.refresh
+            : undefined,
+      };
+    } catch (error) {
+      console.error("Token refresh error:", error);
+      return null;
+    }
+  })();
+
+  refreshOperations.set(key, operation);
+
+  try {
+    return await operation;
+  } finally {
+    if (refreshOperations.get(key) === operation) {
+      refreshOperations.delete(key);
+    }
+  }
+}
+
 async function checkBackendSession(
   backendUrl: string,
   accessToken: string
@@ -21,6 +101,37 @@ async function checkBackendSession(
   });
 }
 
+function createCsrfToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+
+  return Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function setAuthCookies(
+  response: NextResponse,
+  tokens: RefreshedTokens
+): void {
+  response.cookies.set(ACCESS_COOKIE, tokens.access, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: ACCESS_TOKEN_MAX_AGE,
+  });
+
+  if (tokens.refresh) {
+    response.cookies.set(REFRESH_COOKIE, tokens.refresh, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    });
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const backendUrl = process.env.DJANGO_API_URL;
@@ -32,12 +143,16 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let accessToken: string | undefined = request.cookies.get(ACCESS_COOKIE)?.value;
-    const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+    let accessToken =
+      request.cookies.get(ACCESS_COOKIE)?.value;
+
+    const refreshToken =
+      request.cookies.get(REFRESH_COOKIE)?.value;
 
     let backendResponse: Response | null = null;
+    let refreshedTokens: RefreshedTokens | null = null;
 
-    // First, try the existing access token.
+    // First, check the existing access token.
     if (accessToken) {
       backendResponse = await checkBackendSession(
         backendUrl,
@@ -45,53 +160,27 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let refreshedTokens:
-      | { access: string; refresh?: string }
-      | null = null;
-
-    // Refresh if access token is missing or expired.
+    // Refresh only when access is missing or expired.
     if (
       (!backendResponse || backendResponse.status === 401) &&
       refreshToken
     ) {
-      const refreshResponse = await fetch(
-        `${backendUrl}/api/accounts/refresh/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ refresh: refreshToken }),
-          cache: "no-store",
-        }
+      refreshedTokens = await refreshOnce(
+        backendUrl,
+        refreshToken
       );
 
-      if (refreshResponse.ok) {
-        const data = await refreshResponse.json();
+      if (refreshedTokens) {
+        accessToken = refreshedTokens.access;
 
-        if (typeof data.access === "string") {
-          const refreshedAccessToken = data.access;
-
-          refreshedTokens = {
-            access: refreshedAccessToken,
-            refresh:
-              typeof data.refresh === "string"
-                ? data.refresh
-                : undefined,
-          };
-
-          accessToken = refreshedAccessToken;
-
-          // Verify the newly refreshed access token.
-          backendResponse = await checkBackendSession(
-            backendUrl,
-            refreshedAccessToken
-          );
-        }
+        backendResponse = await checkBackendSession(
+          backendUrl,
+          accessToken
+        );
       }
     }
 
-    // No valid session.
+    // Invalid session.
     if (!backendResponse || !backendResponse.ok) {
       const response = NextResponse.json(
         { authenticated: false },
@@ -109,7 +198,7 @@ export async function GET(request: NextRequest) {
       return response;
     }
 
-    // Session is valid.
+    // Valid session.
     const response = NextResponse.json(
       { authenticated: true },
       {
@@ -120,50 +209,25 @@ export async function GET(request: NextRequest) {
       }
     );
 
-    // Save refreshed tokens.
+    // Every request sharing a refresh operation receives
+    // the same rotated tokens.
     if (refreshedTokens) {
-      response.cookies.set(
-        ACCESS_COOKIE,
-        refreshedTokens.access,
-        {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: "lax",
-          path: "/",
-          maxAge: ACCESS_TOKEN_MAX_AGE,
-        }
-      );
-
-      if (refreshedTokens.refresh) {
-        response.cookies.set(
-          REFRESH_COOKIE,
-          refreshedTokens.refresh,
-          {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
-            path: "/",
-            maxAge: REFRESH_TOKEN_MAX_AGE,
-          }
-        );
-      }
+      setAuthCookies(response, refreshedTokens);
     }
 
     // Ensure CSRF cookie exists.
     if (!request.cookies.get(CSRF_COOKIE)?.value) {
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-
-      const csrfToken = Array.from(bytes, (byte) =>
-        byte.toString(16).padStart(2, "0")
-      ).join("");
-
-      response.cookies.set(CSRF_COOKIE, csrfToken, {
-        httpOnly: false,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: REFRESH_TOKEN_MAX_AGE,
-      });
+      response.cookies.set(
+        CSRF_COOKIE,
+        createCsrfToken(),
+        {
+          httpOnly: false,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: REFRESH_TOKEN_MAX_AGE,
+        }
+      );
     }
 
     return response;
@@ -176,3 +240,4 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
