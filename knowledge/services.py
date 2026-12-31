@@ -52,6 +52,21 @@ def split_text(text, size=1000, overlap=150):
     return chunks
 
 
+def clean_extracted_text(text):
+    """
+    Clean common encoding artifacts from extracted document text.
+    """
+    if not text:
+        return ""
+
+    # Remove UTF-8 BOM.
+    text = text.lstrip("\ufeff")
+
+    # Remove incorrectly decoded UTF-8 BOM.
+    text = text.lstrip("ï»¿")
+
+    return text
+
 def split_text_with_pages(pages, size=1000, overlap=150):
     """
     Split document pages into chunks while preserving page numbers.
@@ -62,6 +77,7 @@ def split_text_with_pages(pages, size=1000, overlap=150):
     chunks = []
 
     for page_number, text in pages:
+        text = clean_extracted_text(text)
         words = text.split()
 
         if not words:

@@ -31,10 +31,12 @@ from .serializers import (
     ReindexResponseSerializer,
 )
 from .services import (
-    answer_question,
+    clean_extracted_text,
     embed_texts,
     split_text_with_pages,
 )
+
+from .llm.langchain_rag import create_rag_chain
 logger = logging.getLogger(__name__)
 
 class DocumentViewSet(viewsets.ModelViewSet):
@@ -65,15 +67,18 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 pdf = PdfReader(path)
 
                 pages = [
-                    (page_number, page.extract_text() or "")
+                    (
+                        page_number,
+                        clean_extracted_text(page.extract_text() or ""),
+                    )
                     for page_number, page in enumerate(pdf.pages, start=1)
                 ]
             else:
                 raw_text = path.read_text(
-                    encoding="utf-8",
+                    encoding="utf-8-sig",
                     errors="replace",
                 )
-                pages = [(None, raw_text)]
+                pages = [(None, clean_extracted_text(raw_text))]
 
             # Split text while retaining page metadata.
             chunks = split_text_with_pages(pages)
@@ -151,15 +156,18 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 pdf = PdfReader(path)
 
                 pages = [
-                    (page_number, page.extract_text() or "")
+                    (
+                        page_number,
+                        clean_extracted_text(page.extract_text() or ""),
+                    )
                     for page_number, page in enumerate(pdf.pages, start=1)
                 ]
             else:
                 raw_text = path.read_text(
-                    encoding="utf-8",
+                    encoding="utf-8-sig",
                     errors="replace",
                 )
-                pages = [(None, raw_text)]
+                pages = [(None, clean_extracted_text(raw_text))]
 
             chunks = split_text_with_pages(pages)
 
@@ -318,12 +326,15 @@ def ask(request):
 
     # Generate the answer whether or not document_ids were supplied.
     try:
-        result = answer_question(
-            owner=request.user,
-            question=data["question"],
-            top_k=data["top_k"],
-            document_ids=document_ids,
-        )
+        # Execute the LangChain RAG pipeline.
+        rag_chain = create_rag_chain()
+
+        result = rag_chain.invoke({
+            "owner": request.user,
+            "question": data["question"],
+            "top_k": data["top_k"],
+            "document_ids": document_ids,
+        })
 
     except LLMConfigurationError:
         logger.exception("LLM configuration error.")
